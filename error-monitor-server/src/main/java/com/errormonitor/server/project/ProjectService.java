@@ -36,7 +36,7 @@ public class ProjectService {
         return ProjectResDto.from(projectRepository.save(project));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<ProjectResDto> getProjects() {
         return projectRepository.findAll().stream()
                 .map(ProjectResDto::from)

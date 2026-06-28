@@ -11,4 +11,5 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "github")
 public class GitHubProperties {
     private String token = "";
+    private int maxFileLength = 3000;
 }

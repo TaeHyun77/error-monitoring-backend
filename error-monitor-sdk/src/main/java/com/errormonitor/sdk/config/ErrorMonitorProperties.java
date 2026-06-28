@@ -32,4 +32,5 @@ public class ErrorMonitorProperties {
     private int shutdownTimeout = 10;
     private int replayIntervalSeconds = 60;
     private int replayBatchSize = 10;
+    private boolean uncaughtCaptureEnabled = true; // new Thread/execute 등 비관리 스레드 예외의 전역 포착 여부
 }

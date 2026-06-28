@@ -10,6 +10,8 @@ import com.errormonitor.server.project.Project;
 import com.errormonitor.server.project.repository.ProjectRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -21,14 +23,12 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Slf4j
+@RequiredArgsConstructor
 @Component
 public class ErrorAnalysisExecutor {
-
-    private static final Logger log = LoggerFactory.getLogger(ErrorAnalysisExecutor.class);
-
     private static final int SHORT_THRESHOLD = 30;
     private static final int MAX_FRAMES_PER_BLOCK = 5;
-
     private static final List<String> FRAMEWORK_PREFIXES = List.of(
             "at org.springframework.",
             "at java.",
@@ -54,32 +54,14 @@ public class ErrorAnalysisExecutor {
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
 
-    public ErrorAnalysisExecutor(ErrorAnalysisRepository analysisRepository,
-                                 ErrorGroupRepository errorGroupRepository,
-                                 ErrorEventRepository errorEventRepository,
-                                 ProjectRepository projectRepository,
-                                 GroqApiClient groqApiClient,
-                                 ObjectMapper objectMapper,
-                                 TransactionTemplate transactionTemplate) {
-        this.analysisRepository = analysisRepository;
-        this.errorGroupRepository = errorGroupRepository;
-        this.errorEventRepository = errorEventRepository;
-        this.projectRepository = projectRepository;
-        this.groqApiClient = groqApiClient;
-        this.objectMapper = objectMapper;
-        this.transactionTemplate = transactionTemplate;
-    }
-
     @Async
     public void execute(Long analysisId, Long groupId) {
         try {
-            // TX1: status -> IN_PROGRESS
             transactionTemplate.executeWithoutResult(status -> {
                 ErrorAnalysis analysis = analysisRepository.findById(analysisId).orElseThrow();
                 analysis.startAnalysis();
             });
 
-            // Gather error info
             ErrorGroup group = transactionTemplate.execute(status ->
                     errorGroupRepository.findById(groupId).orElseThrow());
 

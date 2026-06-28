@@ -11,7 +11,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class NotificationEventListener {
     private final SlackNotificationService slackNotificationService;
 
-
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleNotificationEvent(NotificationEvent event) {
