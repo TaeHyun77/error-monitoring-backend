@@ -69,7 +69,7 @@ public class ErrorMonitorAutoConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    public ErrorCaptor errorCaptor( // ⭐ 핵심
+    public ErrorCaptor errorCaptor( // 핵심
             HttpErrorTransport httpErrorTransport,
             FileBackupTransport fileBackupTransport,
             FingerprintGenerator fingerprintGenerator,
@@ -115,6 +115,14 @@ public class ErrorMonitorAutoConfig {
         LogbackErrorAppender appender = new LogbackErrorAppender(errorCaptor);
         appender.register();
         return appender;
+    }
+
+    // 비관리 스레드( new Thread, executor.execute ) 예외 감지
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty(name = "error-monitor.uncaught-capture-enabled", matchIfMissing = true)
+    public UncaughtExceptionCaptor uncaughtExceptionCaptor(ErrorCaptor errorCaptor) {
+        return new UncaughtExceptionCaptor(errorCaptor);
     }
 
     @Bean

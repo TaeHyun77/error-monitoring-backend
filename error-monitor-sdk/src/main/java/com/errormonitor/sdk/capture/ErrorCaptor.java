@@ -28,7 +28,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// ⭐️ 핵심이 되는 클래스, 에러를 감지하고 에러 서버로 전송
+// 핵심이 되는 클래스, 에러를 감지하고 에러 서버로 전송
 @Slf4j
 public class ErrorCaptor { //
     private final HttpErrorTransport transport;
@@ -44,9 +44,7 @@ public class ErrorCaptor { //
     private final int shutdownTimeout;
 
     // 같은 Exception 객체가 Interceptor와 Logback에서 중복 캡처되는 것을 방지
-    private final Set<Exception> capturedExceptions =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-
+    private final Set<Exception> capturedExceptions = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private final ThreadPoolExecutor executor;
 
     public ErrorCaptor(
@@ -84,6 +82,7 @@ public class ErrorCaptor { //
             return t;
         };
 
+        // 에러 전송 비동기 처리를 위한 전용 스레드 풀 ( 데몬 스레드 )
         this.executor = new ThreadPoolExecutor(
                 corePoolSize, maxPoolSize, 60L, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(queueCapacity),
@@ -113,7 +112,7 @@ public class ErrorCaptor { //
         }
     }
 
-    // 이미 감지된 에러인지 파악
+    // 이미 감지되었던 에러인지 파악
     private boolean isAlreadyCaptured(Exception exception) {
         synchronized (capturedExceptions) {
             if (capturedExceptions.contains(exception)) return true;

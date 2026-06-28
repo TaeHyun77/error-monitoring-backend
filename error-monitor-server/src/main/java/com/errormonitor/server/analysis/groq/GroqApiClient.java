@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -18,10 +19,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
+@Slf4j
 @Component
 public class GroqApiClient {
-
-    private static final Logger log = LoggerFactory.getLogger(GroqApiClient.class);
     private static final String API_URL = "https://api.groq.com/openai/v1/chat/completions";
     private static final int MAX_RETRIES = 3;
 
@@ -31,9 +31,11 @@ public class GroqApiClient {
     private final HttpClient httpClient;
     private final String systemPrompt;
 
-    public GroqApiClient(GroqProperties properties,
-                         GitHubApiClient gitHubApiClient,
-                         ObjectMapper objectMapper) throws IOException {
+    public GroqApiClient(
+            GroqProperties properties,
+            GitHubApiClient gitHubApiClient,
+            ObjectMapper objectMapper
+    ) throws IOException {
         this.properties = properties;
         this.gitHubApiClient = gitHubApiClient;
         this.objectMapper = objectMapper;
@@ -44,8 +46,14 @@ public class GroqApiClient {
                 .getContentAsString(StandardCharsets.UTF_8);
     }
 
-    public String analyze(String githubRepo, String exceptionType, String message,
-                          String stackTrace, String sourceClass) {
+    // AI 분석
+    public String analyze(
+            String githubRepo,
+            String exceptionType,
+            String message,
+            String stackTrace,
+            String sourceClass
+    ) {
         try {
             ArrayNode messages = objectMapper.createArrayNode();
 
@@ -137,10 +145,8 @@ public class GroqApiClient {
                 Thread.sleep(waitSeconds * 1000);
                 continue;
             }
-
             throw new RuntimeException("Groq API 응답 오류 (HTTP " + response.statusCode() + "): " + response.body());
         }
-
         throw new RuntimeException("Groq API 재시도 횟수 초과");
     }
 
@@ -153,7 +159,7 @@ public class GroqApiClient {
             if (idx != -1) {
                 String afterPrefix = message.substring(idx + "try again in ".length());
                 String seconds = afterPrefix.replaceAll("[^0-9.]", "").split("\\.")[0];
-                return Long.parseLong(seconds) + 1; // 올림하여 여유 확보
+                return Long.parseLong(seconds) + 1;
             }
         } catch (Exception ignored) {
         }

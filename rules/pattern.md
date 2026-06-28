@@ -10,6 +10,7 @@
 ### Request DTO
 - 엔티티 변환이 필요하면 toEntity() 메서드 정의
 
+
 ## 엔티티 패턴
 - @Setter 사용 금지 
 - 기본 상속: BaseTime (createdAt, modifiedAt 자동 관리)
@@ -22,6 +23,7 @@
 - 복잡 쿼리: {Entity}RepositoryCustom 인터페이스 + {Entity}RepositoryImpl (QueryDSL)
 - N+1 방지: QueryDSL에서 .fetchJoin() 사용
 
+
 ## Controller 패턴
 - 성공 응답: 객체 직접 반환 (ResponseEntity 미사용)
 - 삭제/수정 등 본문 없는 응답: ResponseEntity.noContent().build()
@@ -29,14 +31,19 @@
 - 페이징: Slice 사용
 - WebSocket: @MessageMapping (STOMP)
 
+
 ## 트랜잭션
 - 쓰기: @Transactional
+
 
 ## 이벤트 클래스 패턴 (SDK 직렬화/역직렬화 대상)
 - @Getter + @Builder + @NoArgsConstructor + @AllArgsConstructor
 - Jackson 역직렬화를 위해 `@NoArgsConstructor` 필수
 
+
 ## 네이밍
 - 패키지: 도메인 중심 (airport/plane/, messaging/chat/)
 - DTO: {Entity}ResDto, {Entity}ReqDto
 - 팩토리 메서드: from() (Entity → DTO), toEntity() (DTO → Entity)
+
+## 생성자 주입은 @RequiredConstructor로 한다
