@@ -18,10 +18,10 @@ SDK는 애플리케이션의 여러 지점에서 예외를 감지하며, 동일�
   
 * Interceptor: MVC 및 컨트롤러 처리 과정에서 발생한 예외를 감지합니다.
   
-* Logback Appender: log.error()로 기록된 예외를 감지합니다. 이미 Filter나 Interceptor에서 수집한 예외와 동일한 경우에는 중복 전송하지 않습니다.
+* Logback Appender: log.error()로 기록된 예외를 감지합니다. 이미 Filter나 Interceptor에서 수집한 예외와 동일한 경우에는 중복 전송하지 않습니다.<br><br>
 
 
-의도된 클라이언트 오류(4xx)는 수집 대상에서 제외하며, 서버 장애를 의미하는 5xx 계열의 예외만 전송합니다.<br><br>
+⇒ 의도된 클라이언트 오류(4xx)는 수집 대상에서 제외하며, 서버 장애를 의미하는 5xx 계열의 예외만 전송합니다.<br><br>
 
 **비동기( 별도 스레드 ) 예외**
 
@@ -31,9 +31,9 @@ SDK는 애플리케이션의 여러 지점에서 예외를 감지하며, 동일�
 
 * new Thread 또는 Executor.execute()로 생성한 비관리 스레드에서 발생한 예외는 전역 UncaughtExceptionHandler를 통해 감지하며, 기존에 등록된 핸들러는 그대로 유지합니다.
 
-* 반면 CompletableFuture, ExecutorService.submit(), @Async의 Future 반환 메서드에서 발생한 예외는 Future 내부에 저장되므로 자동으로 감지되지 않습니다. 이러한 경우에는 .exceptionally(), .handle(), .whenComplete() 등으로 사용자가 직접 예외를 처리해야 합니다.
+* 반면 CompletableFuture, ExecutorService.submit(), @Async의 Future 반환 메서드에서 발생한 예외는 Future 내부에 저장되므로 자동으로 감지되지 않습니다. 이러한 경우에는 .exceptionally(), .handle(), .whenComplete() 등으로 사용자가 직접 예외를 처리해야 합니다.<br><br>
 
-비관리 스레드의 예외 감지는 error-monitor.uncaught-capture-enabled=false 설정을 통해 비활성화할 수 있습니다.<br><br>
+⇒ 비관리 스레드의 예외 감지는 error-monitor.uncaught-capture-enabled=false 설정을 통해 비활성화할 수 있습니다.<br><br>
 
 
 ### Architecture 
