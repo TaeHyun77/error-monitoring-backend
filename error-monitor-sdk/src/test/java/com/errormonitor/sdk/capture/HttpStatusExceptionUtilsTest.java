@@ -1,5 +1,6 @@
 package com.errormonitor.sdk.capture;
 
+import com.errormonitor.sdk.capture.channel.HttpStatusExceptionUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;

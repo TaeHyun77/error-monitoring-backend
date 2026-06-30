@@ -1,14 +1,13 @@
-package com.errormonitor.sdk.capture;
+package com.errormonitor.sdk.capture.channel;
 
+import com.errormonitor.sdk.capture.ErrorCaptor;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
-// 프레임워크가 관리하지 않는 스레드( new Thread, executor.execute )에서 잡히지 않고 터져 스레드를 종료시키는 예외를 포착
-// 주의 : Thread.defaultUncaughtExceptionHandler는 JVM 전역 단일 슬롯이므로, 기존 핸들러를 덮어쓰지 않고 보관 후 함께 호출해야 합니다.
+// JVM 전역 채널
 @Slf4j
 public class UncaughtExceptionCaptor implements Thread.UncaughtExceptionHandler {
-
     private final ErrorCaptor errorCaptor;
     private Thread.UncaughtExceptionHandler previous;
 

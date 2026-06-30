@@ -6,13 +6,10 @@ import java.util.Set;
 
 // 민감한 정보 필터링 클래스
 public class SensitiveDataFilter {
-
     private static final String MASKED = "[FILTERED]";
-
     private static final Set<String> SENSITIVE_HEADERS = Set.of(
             "authorization", "cookie", "set-cookie", "x-api-key"
     );
-
     private static final Set<String> SENSITIVE_PARAMS = Set.of(
             "password", "passwd", "secret", "token", "api_key",
             "apikey", "access_token", "refresh_token", "credit_card"

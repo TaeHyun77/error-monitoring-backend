@@ -1,6 +1,7 @@
 package com.errormonitor.sdk.config;
 
 import com.errormonitor.sdk.capture.*;
+import com.errormonitor.sdk.capture.channel.*;
 import com.errormonitor.sdk.filter.SensitiveDataFilter;
 import com.errormonitor.sdk.fingerprint.FingerprintGenerator;
 import com.errormonitor.sdk.transport.backup.BackupReplayScheduler;
@@ -18,14 +19,13 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 // SDK의 핵심 자동 설정 클래스
-// Spring Boot가 SDK jar를 읽을 때 이 설정 클래스를 자동으로 로드하고, 아래 Bean들을 등록합니다.
+// Spring Boot가 SDK jar를 읽을 때 이 설정 클래스를 자동으로 로드하고, 아래 Bean들을 등록
 @Configuration
 @EnableConfigurationProperties(ErrorMonitorProperties.class)
 @ConditionalOnProperty(name = "error-monitor.enabled", matchIfMissing = true) // false 넣으면 전체 SDK 비활성화
 public class ErrorMonitorAutoConfig {
-
-    @Bean
     // 사용하는 프로젝트에서 사용자가 직접 Bean 만들면 SDK 기본 Bean 안씀 - 커스터 가능
+    @Bean
     @ConditionalOnMissingBean
     public FingerprintGenerator fingerprintGenerator() { // 에러를 그룹핑하기 위한 고유 ID 생성
         return new FingerprintGenerator();

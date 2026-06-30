@@ -1,5 +1,6 @@
 package com.errormonitor.sdk.capture;
 
+import com.errormonitor.sdk.capture.channel.UncaughtExceptionCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

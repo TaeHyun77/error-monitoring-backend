@@ -17,7 +17,7 @@ public class ErrorSendTask implements Runnable {
         try {
             transport.send(event);
         } catch (Exception e) {
-            log.debug("에러 이벤트 전송 실패", e);
+            log.debug("에러 이벤트 전송 실패", e); // 그냥 삼킴 → 워커 스레드 안 죽음
         }
     }
 }

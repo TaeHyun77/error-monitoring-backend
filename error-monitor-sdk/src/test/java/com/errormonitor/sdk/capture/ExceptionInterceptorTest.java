@@ -1,5 +1,6 @@
 package com.errormonitor.sdk.capture;
 
+import com.errormonitor.sdk.capture.channel.ExceptionInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

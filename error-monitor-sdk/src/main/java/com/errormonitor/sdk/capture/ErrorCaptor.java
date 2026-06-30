@@ -13,6 +13,9 @@ import com.errormonitor.sdk.stackTrace.StackTraceParser;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.Instant;
 import java.util.Collections;
@@ -43,7 +46,7 @@ public class ErrorCaptor { //
     private final String githubRepo;
     private final int shutdownTimeout;
 
-    // 같은 Exception 객체가 Interceptor와 Logback에서 중복 캡처되는 것을 방지
+    // 같은 Exception 객체가 중복 캡처되는 것을 방지
     private final Set<Exception> capturedExceptions = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private final ThreadPoolExecutor executor;
 
@@ -91,9 +94,20 @@ public class ErrorCaptor { //
         );
     }
 
-    // HTTP 요청 컨텍스트가 없는 예외 캡처용
+    // HTTP 요청 컨텍스트를 명시적으로 받지 못하는 캡처용 ( 로그 경로 등 )
+    // log.error는 요청 스레드 안에서 호출되므로, RequestContextHolder에서 현재 요청을 폴백 조회해 컨텍스트를 채웁니다.
     public void captureException(Exception exception) {
-        captureException(exception, null);
+        captureException(exception, currentRequestOrNull());
+    }
+
+    // 현재 스레드에 바인딩된 요청을 조회 ( 없으면 null ) - 비웹/비요청 스레드에서도 캡처가 깨지지 않도록 예외를 삼킨다
+    private HttpServletRequest currentRequestOrNull() {
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            return (attrs instanceof ServletRequestAttributes sra) ? sra.getRequest() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // HTTP 요청 컨텍스트가 있는 예외 캡처용
