@@ -1,5 +1,6 @@
-package com.errormonitor.sdk.capture;
+package com.errormonitor.sdk.capture.channel;
 
+import com.errormonitor.sdk.capture.ErrorCaptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -7,12 +8,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.List;
 
+// 2. Spring MVC 인터셉터 채널
 @RequiredArgsConstructor
 public class ExceptionInterceptor implements HandlerInterceptor {
-
-    private static final String DISPATCHER_EXCEPTION_ATTR =
-            "org.springframework.web.servlet.DispatcherServlet.EXCEPTION";
-
+    private static final String DISPATCHER_EXCEPTION_ATTR = "org.springframework.web.servlet.DispatcherServlet.EXCEPTION";
     private final ErrorCaptor errorCaptor;
     private final List<String> ignoreUrls;
 
@@ -23,6 +22,7 @@ public class ExceptionInterceptor implements HandlerInterceptor {
             Object handler,
             Exception ex
     ) {
+        // ignoreUrls 체크
         String requestUri = request.getRequestURI();
         if (ignoreUrls.stream().anyMatch(requestUri::startsWith)) {
             return;
@@ -38,14 +38,10 @@ public class ExceptionInterceptor implements HandlerInterceptor {
         }
 
         if (exception != null) {
-            // 1순위: 응답 상태 코드 (afterCompletion에서 확정된 경우, 커스텀 예외 포함 대응)
-            if (response.getStatus() >= 400 && response.getStatus() < 500) {
-                return;
-            }
-            // 2순위: 예외 객체 기반 (응답 상태 미확정 시 대비, Spring 표준 예외 대응)
-            if (HttpStatusExceptionUtils.is4xxException(exception)) {
-                return;
-            }
+            // 4xx 제외
+            if (response.getStatus() >= 400 && response.getStatus() < 500) return;
+            if (HttpStatusExceptionUtils.is4xxException(exception)) return;
+
             errorCaptor.captureException(exception, request);
         }
     }

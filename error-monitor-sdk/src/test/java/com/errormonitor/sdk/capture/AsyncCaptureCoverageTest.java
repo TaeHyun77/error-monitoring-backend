@@ -2,6 +2,7 @@ package com.errormonitor.sdk.capture;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
+import com.errormonitor.sdk.capture.channel.LogbackErrorAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,5 +1,6 @@
 package com.errormonitor.sdk.capture;
 
+import com.errormonitor.sdk.capture.channel.FilterExceptionCaptureFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;

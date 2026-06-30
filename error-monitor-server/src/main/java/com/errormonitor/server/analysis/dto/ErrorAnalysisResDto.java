@@ -46,6 +46,7 @@ public class ErrorAnalysisResDto {
                 .build();
     }
 
+    // 해결 방법이 여러 개이고 이 중 한 가지만 추천하기에 이를 parsing 및 정렬
     private static List<AnalysisSolutionDto> parseSolutions(ErrorAnalysis analysis) {
         String rawSolutions = analysis.getSolutions();
 

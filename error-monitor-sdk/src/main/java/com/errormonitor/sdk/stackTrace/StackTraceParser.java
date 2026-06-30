@@ -7,7 +7,6 @@ import java.util.List;
 
 // Exception의 스택트레이스를 전송용 데이터로 가공하는 유틸 클래스
 public class StackTraceParser {
-
     private static final int DEFAULT_MAX_FRAMES = 50; // 최대 프레임 수: 50개
     private static final int DEFAULT_MAX_BYTES = 10240; // 최대 문자열 길이: 10KB
 
