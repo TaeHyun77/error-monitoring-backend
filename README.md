@@ -38,19 +38,19 @@ Spring Boot 기반 애플리케이션에서 발생하는 에러를 SDK를 통해
         └─ 6. Slack 추가 알림
                ├─ 근본 원인 요약
                └─ 해결 방법 3가지 제공
-</pre><br><br>
+</pre><br>
 
 **동작 흐름**
 
 <pre>
 예외 발생 → SDK 자동 감지 → ErrorEvent 생성 → Fingerprint 생성 → 비동기 전송 → Error Server 저장 → 에러 그룹화 → Slack 알림 → AI 분석 수행 → Dashboard 표시
-</pre><br><br>
+</pre><br>
 
 **AI 분석 흐름**
 
 <pre>
 StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 요청 → 근본 원인 분석 → 해결 방안 생성 → Dashboard / Slack 알림
-</pre><br><br>
+</pre><br>
 
 ### 에러 감지 방식
 ---
