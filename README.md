@@ -40,6 +40,18 @@ Spring Boot 기반 애플리케이션에서 발생하는 에러를 SDK를 통해
                └─ 해결 방법 3가지 제공
 </pre><br><br>
 
+**동작 흐름**
+
+<pre>
+예외 발생 → SDK 자동 감지 → ErrorEvent 생성 → Fingerprint 생성 → 비동기 전송 → Error Server 저장 → 에러 그룹화 → Slack 알림 → AI 분석 수행 → Dashboard 표시
+</pre><br><br>
+
+**AI 분석 흐름**
+
+<pre>
+StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 요청 → 근본 원인 분석 → 해결 방안 생성 → Dashboard / Slack 알림
+</pre><br><br>
+
 ### 에러 감지 방식
 ---
 SDK는 애플리케이션의 여러 지점에서 예외를 감지하며, 동일한 예외가 여러 경로에서 감지되더라도 중복 제거를 통해 한 번만 전송합니다.<br><br>
@@ -68,15 +80,3 @@ SDK는 애플리케이션의 여러 지점에서 예외를 감지하며, 동일�
 * 반면 CompletableFuture, ExecutorService.submit(), @Async의 Future 반환 메서드에서 발생한 예외는 Future 내부에 저장되므로 자동으로 감지되지 않습니다. 이러한 경우에는 .exceptionally(), .handle(), .whenComplete() 등으로 사용자가 직접 예외를 처리해야 합니다.<br><br>
 
 ⇒ 비관리 스레드의 예외 감지는 error-monitor.uncaught-capture-enabled=false 설정을 통해 비활성화할 수 있습니다.<br><br>
-
-### 동작 흐름
----
-<pre>
-예외 발생 → SDK 자동 감지 → ErrorEvent 생성 → Fingerprint 생성 → 비동기 전송 → Error Server 저장 → 에러 그룹화 → Slack 알림 → AI 분석 수행 → Dashboard 표시
-</pre><br><br>
-
-[ AI 분석 흐름 ]
-
-<pre>
-StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 요청 → 근본 원인 분석 → 해결 방안 생성 → Dashboard / Slack 알림
-</pre><br><br>
