@@ -6,39 +6,22 @@ Spring Boot 기반 애플리케이션에서 발생하는 에러를 SDK를 통해
 
 또한, 스택 트레이스와 GitHub 소스코드를 기반으로 AI가 원인 및 해결 방안을 분석하고, 향후에는 자동 코드 수정 PR 생성 기능까지 확장하는 것을 목표로 하고 있습니다.<br><br>
 
-### Architecture 
+### 기술 스택
 ---
-<pre>
-[각 서비스 (Spring Boot)]
-        │
-        │ (SDK가 에러 감지)
-        ▼
-[error-monitor-sdk]
-        │
-        │ ErrorReport (JSON)
-        ▼
-[error-monitor-server]
-        │
-        ├─ 1. DB 저장 (ErrorEvent 저장 및 그룹화)
-        │
-        ├─ 2. Slack 알림 (신규/재발 에러 발생 알림)
-        │
-        ├─ 3. AI 분석 수행 (비동기)
-        │      ├─ 스택 트레이스 정제
-        │      ├─ GitHub 코드 조회
-        │      └─ 원인 및 해결 방법 도출
-        │
-        ├─ 4. 분석 결과 DB 저장
-        │
-        ├─ 5. 대시보드 출력
-        │      ├─ 에러 목록
-        │      ├─ 상세 스택 트레이스
-        │      └─ AI 분석 결과
-        │
-        └─ 6. Slack 추가 알림
-               ├─ 근본 원인 요약
-               └─ 해결 방법 3가지 제공
-</pre><br>
+Backend : Java, Spring Boot, Spring Security, Spring Data JPA, Spring AOP
+
+Database : PostgreSQL
+
+AI : Claude Code CLI
+
+Infra : Docker, Docker Compose
+
+ETC : GitHub API, Slack API, LLM API 연동<br><br>
+
+### 아키텍처
+---
+<img width="1862" height="788" alt="image" src="https://github.com/user-attachments/assets/d34cad8e-4622-4a5b-859d-222ddc38ce7c" />
+
 
 **동작 흐름**
 
