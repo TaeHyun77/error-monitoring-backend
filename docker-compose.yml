@@ -1,15 +1,18 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: error-monitor-postgres
+  mysql:
+    image: mysql:8.0
+    container_name: error-monitor-mysql
     environment:
-      POSTGRES_DB: error_monitor
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      MYSQL_DATABASE: error_monitor
+      MYSQL_USER: error_monitor
+      MYSQL_PASSWORD: error_monitor
+      MYSQL_ROOT_PASSWORD: error_monitor
+      TZ: Asia/Seoul
     ports:
-      - "5432:5432"
+      # ecommerce의 MySQL이 3306을 쓰므로 3307로 연다
+      - "3307:3306"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - mysql-data:/var/lib/mysql
     networks:
       - airport-chat-net
 
@@ -19,22 +22,21 @@ services:
     ports:
       - "8090:8090"
     environment:
-      DB_HOST: postgres
-      DB_PORT: 5432
+      DB_HOST: mysql
+      DB_PORT: 3306
       DB_NAME: error_monitor
-      DB_USERNAME: postgres
-      DB_PASSWORD: postgres
-      GROQ_API_KEY: ${GROQ_API_KEY}
+      DB_USERNAME: error_monitor
+      DB_PASSWORD: error_monitor
       GITHUB_TOKEN: ${GITHUB_TOKEN}
       SLACK_ENABLED: ${SLACK_ENABLED:-false}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL}
     depends_on:
-      - postgres
+      - mysql
     networks:
       - airport-chat-net
 
 volumes:
-  postgres-data:
+  mysql-data:
 
 networks:
   airport-chat-net:

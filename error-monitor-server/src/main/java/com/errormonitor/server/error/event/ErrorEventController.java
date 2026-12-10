@@ -2,7 +2,10 @@ package com.errormonitor.server.error.event;
 
 import com.errormonitor.server.error.event.dto.ErrorEventResDto;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
@@ -12,9 +15,9 @@ import java.util.List;
 public class ErrorEventController {
     private final ErrorEventService errorEventService;
 
-    @GetMapping("/error-groups/{groupId}/events")
-    public List<ErrorEventResDto> getEventsByGroup(@PathVariable Long groupId) {
-        return errorEventService.getEventsByGroup(groupId);
+    @GetMapping("/projects/{projectId}/error-events")
+    public List<ErrorEventResDto> getEvents(@PathVariable String projectId) {
+        return errorEventService.getEvents(projectId);
     }
 
     @GetMapping("/error-events/{eventId}")

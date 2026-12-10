@@ -8,5 +8,4 @@ import java.util.Optional;
 public interface ProjectRepository extends JpaRepository<Project, Long> {
     Optional<Project> findByProjectId(String projectId);
     boolean existsByProjectId(String projectId);
-    boolean existsByApiKey(String apiKey);
 }

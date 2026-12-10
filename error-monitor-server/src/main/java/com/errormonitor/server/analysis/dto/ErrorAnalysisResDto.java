@@ -21,7 +21,7 @@ import java.util.List;
 @AllArgsConstructor
 public class ErrorAnalysisResDto {
     private Long id;
-    private Long errorGroupId;
+    private Long errorEventId;
     private AnalysisStatus status;
     private String rootCause;
     private List<AnalysisSolutionDto> solutions;
@@ -36,7 +36,7 @@ public class ErrorAnalysisResDto {
 
         return ErrorAnalysisResDto.builder()
                 .id(analysis.getId())
-                .errorGroupId(analysis.getErrorGroup().getId())
+                .errorEventId(analysis.getErrorEvent().getId())
                 .status(analysis.getStatus())
                 .rootCause(analysis.getRootCause())
                 .solutions(solutions)
@@ -46,7 +46,7 @@ public class ErrorAnalysisResDto {
                 .build();
     }
 
-    // 해결 방법이 여러 개이고 이 중 한 가지만 추천하기에 이를 parsing 및 정렬
+    // 추천 해결책(recommended=true, 하나뿐)이 맨 앞에 오도록 정렬한다
     private static List<AnalysisSolutionDto> parseSolutions(ErrorAnalysis analysis) {
         String rawSolutions = analysis.getSolutions();
 
@@ -58,11 +58,11 @@ public class ErrorAnalysisResDto {
             List<AnalysisSolutionDto> solutions = new ArrayList<>(
                     mapper.readValue(
                             rawSolutions,
-                            new TypeReference<List<AnalysisSolutionDto>>() {} // 타입 정보 명시 및 유지
+                            new TypeReference<List<AnalysisSolutionDto>>() {}
                     )
             );
 
-            solutions.sort(Comparator.comparing(AnalysisSolutionDto::isRecommended).reversed()); // 답변 중 한가지에만 true 되어있음 (추천 해결)
+            solutions.sort(Comparator.comparing(AnalysisSolutionDto::isRecommended).reversed());
             return solutions;
         } catch (Exception e) {
             log.warn("AI 분석 해결 방안 파싱 실패. analysisId={}", analysis.getId(), e);

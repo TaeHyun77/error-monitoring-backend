@@ -2,7 +2,6 @@ package com.errormonitor.server.dashboard;
 
 import com.errormonitor.server.analysis.ErrorAnalysisService;
 import com.errormonitor.server.error.event.ErrorEventService;
-import com.errormonitor.server.error.group.ErrorGroupService;
 import com.errormonitor.server.project.ProjectService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 public class DashboardController {
 
     private final ProjectService projectService;
-    private final ErrorGroupService errorGroupService;
     private final ErrorEventService errorEventService;
     private final ErrorAnalysisService errorAnalysisService;
 
@@ -27,41 +25,22 @@ public class DashboardController {
     }
 
     @GetMapping("/dashboard/{projectId}")
-    public String errorGroups(@PathVariable String projectId, Model model) {
+    public String errorEvents(@PathVariable String projectId, Model model) {
         model.addAttribute("projectId", projectId);
-        model.addAttribute("errorGroups", errorGroupService.getErrorGroups(projectId));
-        return "error-groups";
-    }
-
-    @GetMapping("/dashboard/groups/{groupId}")
-    public String errorGroupDetail(@PathVariable Long groupId, Model model) {
-        model.addAttribute("group", errorGroupService.getErrorGroup(groupId));
-        model.addAttribute("clusters", errorEventService.getEventClustersByGroup(groupId));
-        model.addAttribute("analysis", errorAnalysisService.getAnalysis(groupId));
-        return "error-group-detail";
+        model.addAttribute("events", errorEventService.getEvents(projectId));
+        return "error-events";
     }
 
     @GetMapping("/dashboard/events/{eventId}")
     public String errorEventDetail(@PathVariable Long eventId, Model model) {
         model.addAttribute("event", errorEventService.getEvent(eventId));
+        model.addAttribute("analysis", errorAnalysisService.getAnalysis(eventId));
         return "error-event-detail";
     }
 
-    @PostMapping("/dashboard/groups/{groupId}/resolve")
-    public String resolveGroup(@PathVariable Long groupId) {
-        errorGroupService.resolveErrorGroup(groupId);
-        return "redirect:/dashboard/groups/" + groupId;
-    }
-
-    @PostMapping("/dashboard/groups/{groupId}/ignore")
-    public String ignoreGroup(@PathVariable Long groupId) {
-        errorGroupService.ignoreErrorGroup(groupId);
-        return "redirect:/dashboard/groups/" + groupId;
-    }
-
-    @PostMapping("/dashboard/groups/{groupId}/analyze")
-    public String analyzeGroup(@PathVariable Long groupId) {
-        errorAnalysisService.requestAnalysis(groupId);
-        return "redirect:/dashboard/groups/" + groupId;
+    @PostMapping("/dashboard/events/{eventId}/analyze")
+    public String analyzeEvent(@PathVariable Long eventId) {
+        errorAnalysisService.requestAnalysis(eventId);
+        return "redirect:/dashboard/events/" + eventId;
     }
 }

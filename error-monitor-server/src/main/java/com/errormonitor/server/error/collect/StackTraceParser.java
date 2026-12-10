@@ -1,0 +1,56 @@
+package com.errormonitor.server.error.collect;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+// 스택 트레이스에서 예외 클래스와 발생 위치(첫 앱 프레임)를 꺼낸다
+public final class StackTraceParser {
+    // "\tat com.park.ecommerce.order.OrderService.create(OrderService.java:42)" 형식. "java.base/" 같은 모듈 접두사도 허용한다
+    private static final Pattern FRAME_PATTERN =
+            Pattern.compile("^\\s*at\\s+(?:\\S+/)?([\\w.$]+)\\.([\\w$<>]+)\\(([^)]*)\\)");
+
+    private StackTraceParser() {
+    }
+
+    // 첫 줄("예외클래스: 메시지")에서 예외 클래스만 꺼낸다
+    public static String exceptionClass(String stackTrace) {
+        if (stackTrace == null || stackTrace.isBlank()) {
+            return null;
+        }
+        String firstLine = stackTrace.strip().lines().findFirst().orElse("");
+        int colon = firstLine.indexOf(':');
+        String head = colon >= 0 ? firstLine.substring(0, colon) : firstLine;
+        return head.isBlank() ? null : head.strip().split("\\s+")[0];
+    }
+
+    // Caused by 블록까지 포함해 찾는다
+    public static AppFrame firstAppFrame(String stackTrace, String appPackage) {
+        if (stackTrace == null || appPackage == null) {
+            return null;
+        }
+        String prefix = appPackage + ".";
+        for (String line : stackTrace.split("\n")) {
+            Matcher matcher = FRAME_PATTERN.matcher(line);
+            if (matcher.find() && matcher.group(1).startsWith(prefix)) {
+                return new AppFrame(matcher.group(1), matcher.group(2), lineNumber(matcher.group(3)));
+            }
+        }
+        return null;
+    }
+
+    // "OrderService.java:42" → 42, "Native Method"나 "Unknown Source" → null
+    private static Integer lineNumber(String source) {
+        int colon = source.lastIndexOf(':');
+        if (colon < 0) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(source.substring(colon + 1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public record AppFrame(String className, String methodName, Integer lineNumber) {
+    }
+}

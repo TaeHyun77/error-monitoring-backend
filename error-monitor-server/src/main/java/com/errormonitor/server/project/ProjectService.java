@@ -24,11 +24,9 @@ public class ProjectService {
             throw new MonitorException(HttpStatus.CONFLICT, ErrorCode.DUPLICATE_PROJECT_ID);
         }
 
-        String apiKey = "proj_" + UUID.randomUUID().toString().replace("-", "");
-
         Project project = Project.builder()
                 .projectId(reqDto.getProjectId())
-                .apiKey(apiKey)
+                .apiKey(newApiKey())
                 .name(reqDto.getName())
                 .description(reqDto.getDescription())
                 .build();
@@ -36,10 +34,26 @@ public class ProjectService {
         return ProjectResDto.from(projectRepository.save(project));
     }
 
+    // 수집 대상 프로젝트를 등록하고, 분석할 저장소를 설정값으로 맞춘다
+    @Transactional
+    public void registerProject(String projectId, String githubRepo) {
+        Project project = projectRepository.findByProjectId(projectId)
+                .orElseGet(() -> projectRepository.save(Project.builder()
+                        .projectId(projectId)
+                        .apiKey(newApiKey())
+                        .name(projectId)
+                        .build()));
+        project.updateGithubRepo(githubRepo);
+    }
+
     @Transactional
     public List<ProjectResDto> getProjects() {
         return projectRepository.findAll().stream()
                 .map(ProjectResDto::from)
                 .toList();
+    }
+
+    private String newApiKey() {
+        return "proj_" + UUID.randomUUID().toString().replace("-", "");
     }
 }

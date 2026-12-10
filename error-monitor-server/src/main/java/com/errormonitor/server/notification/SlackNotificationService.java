@@ -1,6 +1,6 @@
 package com.errormonitor.server.notification;
 
-import com.errormonitor.server.error.group.ErrorGroup;
+import com.errormonitor.server.error.event.ErrorEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -10,10 +10,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Objects;
 
 @Service
 public class SlackNotificationService {
-
     private static final Logger log = LoggerFactory.getLogger(SlackNotificationService.class);
 
     private final SlackNotificationProperties properties;
@@ -47,45 +47,46 @@ public class SlackNotificationService {
             if (response.statusCode() != 200) {
                 log.warn("Slack 알림 전송 실패 - statusCode: {}, body: {}", response.statusCode(), response.body());
             } else {
-                log.info("Slack 알림 전송 성공 - type: {}, groupId: {}", event.getType(), event.getErrorGroup().getId());
+                log.info("Slack 알림 전송 성공 - eventId: {}", event.errorEvent().getId());
             }
         } catch (Exception e) {
+            // 알림은 부가 기능이라 실패해도 기록만 하고 끝낸다
             log.warn("Slack 알림 전송 중 오류 발생", e);
         }
     }
 
-    private String buildPayload(NotificationEvent event) {
-        ErrorGroup group = event.getErrorGroup();
-        NotificationEvent.Type type = event.getType();
+    private String buildPayload(NotificationEvent notification) {
+        ErrorEvent event = notification.errorEvent();
+        String request = event.getRequestUrl() != null
+                ? Objects.toString(event.getRequestMethod(), "") + " " + event.getRequestUrl()
+                : "N/A";
 
-        String emoji = type == NotificationEvent.Type.NEW_ERROR ? "\uD83D\uDEA8" : "\uD83D\uDD04";
-        String typeLabel = type == NotificationEvent.Type.NEW_ERROR ? "신규 에러 발생" : "에러 재발 (REGRESSED)";
-
-        String sourceLocation = formatSourceLocation(group);
-
-        String text = String.format("%s *%s*\n\n"
+        String text = String.format("\uD83D\uDEA8 *에러 발생*\n\n"
                         + "*프로젝트:* %s\n"
+                        + "*서비스:* %s\n"
                         + "*예외 타입:* `%s`\n"
                         + "*메시지:* %s\n"
+                        + "*요청:* `%s`\n"
                         + "*발생 위치:* `%s`\n"
-                        + "*발생 횟수:* %d회",
-                emoji, typeLabel,
-                escapeJson(group.getProjectId()),
-                escapeJson(group.getExceptionType()),
-                escapeJson(truncate(group.getMessage(), 200)),
-                escapeJson(sourceLocation),
-                group.getEventCount());
+                        + "*requestId:* `%s`",
+                event.getProjectId(),
+                Objects.toString(event.getService(), "N/A"),
+                event.getExceptionType(),
+                truncate(event.getMessage(), 200),
+                request.strip(),
+                formatSourceLocation(event),
+                Objects.toString(event.getRequestId(), "N/A"));
 
         return "{\"text\": \"" + escapeJson(text) + "\"}";
     }
 
-    private String formatSourceLocation(ErrorGroup group) {
-        if (group.getSourceClass() == null) {
+    private String formatSourceLocation(ErrorEvent event) {
+        if (event.getSourceClass() == null) {
             return "알 수 없음";
         }
-        String location = group.getSourceClass() + "." + group.getSourceMethod();
-        if (group.getSourceLineNumber() != null) {
-            location += ":" + group.getSourceLineNumber();
+        String location = event.getSourceClass() + "." + event.getSourceMethod();
+        if (event.getSourceLineNumber() != null) {
+            location += ":" + event.getSourceLineNumber();
         }
         return location;
     }

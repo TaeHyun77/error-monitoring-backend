@@ -1,28 +1,37 @@
 package com.errormonitor.server.analysis;
 
-import com.errormonitor.server.analysis.groq.GroqApiClient;
+import com.errormonitor.server.analysis.claude.AnalysisRequest;
+import com.errormonitor.server.analysis.claude.ClaudeCliClient;
+import com.errormonitor.server.analysis.github.GitRepositoryManager;
 import com.errormonitor.server.analysis.repository.ErrorAnalysisRepository;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.event.repository.ErrorEventRepository;
-import com.errormonitor.server.error.group.ErrorGroup;
-import com.errormonitor.server.error.group.repository.ErrorGroupRepository;
+import com.errormonitor.server.loki.LokiClient;
+import com.errormonitor.server.loki.LokiLogEntry;
+import com.errormonitor.server.loki.ServiceLog;
 import com.errormonitor.server.project.Project;
 import com.errormonitor.server.project.repository.ProjectRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+// PENDING 분석을 하나씩 실행해 동시 실행을 1건으로 제한한다 (claude -p는 요금제 한도를 공유)
 @Slf4j
 @RequiredArgsConstructor
 @Component
@@ -46,27 +55,54 @@ public class ErrorAnalysisExecutor {
             "at reactor."
     );
 
+    // 관련 로그 조회 범위 - 에러 이전의 호출 흐름이 더 중요해 앞쪽을 넓게 잡는다
+    private static final Duration RELATED_LOG_BEFORE = Duration.ofMinutes(5);
+    private static final Duration RELATED_LOG_AFTER = Duration.ofMinutes(1);
+    private static final int MAX_RELATED_LOGS = 20;
+    private static final int MAX_RELATED_MESSAGE_LENGTH = 500;
+    // LogQL에 그대로 들어가는 값이라 형식을 제한한다 (requestId는 클라이언트 헤더에서 올 수 있음)
+    private static final Pattern SAFE_LABEL_VALUE = Pattern.compile("^[A-Za-z0-9._:-]{1,100}$");
+    private static final DateTimeFormatter LOG_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+
     private final ErrorAnalysisRepository analysisRepository;
-    private final ErrorGroupRepository errorGroupRepository;
     private final ErrorEventRepository errorEventRepository;
     private final ProjectRepository projectRepository;
-    private final GroqApiClient groqApiClient;
+    private final ClaudeCliClient claudeCliClient;
+    private final GitRepositoryManager repositoryManager;
+    private final LokiClient lokiClient;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
 
-    @Async
-    public void execute(Long analysisId, Long groupId) {
-        try {
-            transactionTemplate.executeWithoutResult(status -> {
-                ErrorAnalysis analysis = analysisRepository.findById(analysisId).orElseThrow();
-                analysis.startAnalysis();
-            });
+    // 분석 중 서버가 내려가 IN_PROGRESS로 남은 건은 재요청이 막히므로 실패로 정리한다
+    // 스케줄러가 시작되기 전에 실행되도록 @PostConstruct를 쓴다
+    @PostConstruct
+    public void failInterruptedAnalyses() {
+        transactionTemplate.executeWithoutResult(status ->
+                analysisRepository.findByStatus(AnalysisStatus.IN_PROGRESS)
+                        .forEach(analysis -> analysis.failAnalysis("서버 재시작으로 분석이 중단되었습니다.")));
+    }
 
-            ErrorGroup group = transactionTemplate.execute(status ->
-                    errorGroupRepository.findById(groupId).orElseThrow());
+    @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.SECONDS)
+    public void runNextPending() {
+        Optional<AnalysisTarget> next = transactionTemplate.execute(status ->
+                analysisRepository.findFirstByStatusOrderByIdAsc(AnalysisStatus.PENDING)
+                        .map(analysis -> {
+                            analysis.startAnalysis();
+                            return new AnalysisTarget(analysis.getId(), analysis.getErrorEvent().getId());
+                        }));
+
+        if (next != null && next.isPresent()) {
+            execute(next.get().analysisId(), next.get().eventId());
+        }
+    }
+
+    private void execute(Long analysisId, Long eventId) {
+        try {
+            ErrorEvent event = transactionTemplate.execute(status ->
+                    errorEventRepository.findById(eventId).orElseThrow());
 
             String githubRepo = transactionTemplate.execute(status ->
-                    projectRepository.findByProjectId(group.getProjectId())
+                    projectRepository.findByProjectId(event.getProjectId())
                             .map(Project::getGithubRepo)
                             .orElse(null));
 
@@ -78,49 +114,22 @@ public class ErrorAnalysisExecutor {
                 return;
             }
 
-            // Fetch stack trace from latest event
-            String stackTrace = transactionTemplate.execute(status -> {
-                return errorEventRepository.findFirstByErrorGroupIdOrderByCreatedAtDesc(groupId)
-                        .map(ErrorEvent::getStackTrace)
-                        .orElse(null);
-            });
+            AnalysisRequest request = buildRequest(event);
 
-            // 예외 블록 구조를 유지하면서 앱 프레임 우선으로 스택 트레이스 다듬기
-            String trimmedStackTrace = trimStackTrace(stackTrace);
+            // 수 분 걸릴 수 있어 트랜잭션 밖에서 실행한다
+            JsonNode result = repositoryManager.withCheckout(githubRepo, repoDir ->
+                    claudeCliClient.analyze(repoDir, request));
 
-            // Call Groq API (outside transaction, may take 30-120s)
-            String result = groqApiClient.analyze(
-                    githubRepo,
-                    group.getExceptionType(),
-                    group.getMessage(),
-                    trimmedStackTrace,
-                    group.getSourceClass()
-            );
-
-            // TX2: Save results
-            String jsonText = extractJson(result);
+            // 형식은 CLI의 --json-schema가 검증하므로 그대로 저장한다
             transactionTemplate.executeWithoutResult(status -> {
                 ErrorAnalysis analysis = analysisRepository.findById(analysisId).orElseThrow();
-                if (jsonText == null) {
-                    log.warn("AI 분석 응답에서 JSON 추출 실패 - analysisId: {}", analysisId);
-                    analysis.failAnalysis("AI 응답을 파싱할 수 없습니다.");
-                    return;
-                }
-                try {
-                    JsonNode json = objectMapper.readTree(jsonText);
-                    String rootCause = json.path("rootCause").asText();
-                    String solutions = objectMapper.writeValueAsString(json.path("solutions"));
-                    analysis.completeAnalysis(rootCause, solutions);
-                } catch (Exception e) {
-                    log.warn("JSON 파싱 실패 - analysisId: {}", analysisId, e);
-                    analysis.failAnalysis("AI 응답 JSON 파싱에 실패했습니다.");
-                }
+                analysis.completeAnalysis(result.path("rootCause").asText(), result.path("solutions").toString());
             });
 
-            log.info("AI 분석 완료 - analysisId: {}, groupId: {}", analysisId, groupId);
+            log.info("AI 분석 완료 - analysisId: {}, eventId: {}", analysisId, eventId);
 
         } catch (Exception e) {
-            log.error("AI 분석 실패 - analysisId: {}, groupId: {}", analysisId, groupId, e);
+            log.error("AI 분석 실패 - analysisId: {}, eventId: {}", analysisId, eventId, e);
             transactionTemplate.executeWithoutResult(status -> {
                 analysisRepository.findById(analysisId).ifPresent(analysis ->
                         analysis.failAnalysis("분석 중 오류 발생: " + e.getMessage()));
@@ -128,10 +137,67 @@ public class ErrorAnalysisExecutor {
         }
     }
 
-    /**
-     * 예외 블록 구조를 유지하면서 블록별로 앱 프레임 우선 + 프레임워크 프레임 보조로 선별한다.
-     * 짧은 스택 트레이스는 원문 그대로 반환하고, 파싱 실패 시 앞 30줄만 반환한다.
-     */
+    private AnalysisRequest buildRequest(ErrorEvent event) {
+        return new AnalysisRequest(
+                event.getExceptionType(),
+                event.getMessage(),
+                trimStackTrace(event.getStackTrace()),
+                event.getSourceClass(),
+                event.getService(),
+                event.getErrorCode(),
+                event.getRequestMethod(),
+                event.getRequestUrl(),
+                event.getRequestId(),
+                findRelatedLogs(event)
+        );
+    }
+
+    // 같은 요청의 다른 서비스 로그는 보조 근거라, 조회에 실패하면 빈 목록으로 분석을 계속한다
+    private List<String> findRelatedLogs(ErrorEvent event) {
+        String requestId = event.getRequestId();
+        String service = event.getService();
+        if (requestId == null || service == null || event.getOccurredAt() == null
+                || !SAFE_LABEL_VALUE.matcher(requestId).matches() || !SAFE_LABEL_VALUE.matcher(service).matches()) {
+            return List.of();
+        }
+
+        String query = "{level=~\"WARN|ERROR\", service!=\"" + service + "\"} |= \"" + requestId
+                + "\" | json | requestId=\"" + requestId + "\"";
+        Instant occurredAt = event.getOccurredAt().atZone(ZoneId.systemDefault()).toInstant();
+
+        try {
+            List<LokiLogEntry> entries = lokiClient.query(query,
+                    toNanos(occurredAt.minus(RELATED_LOG_BEFORE)), toNanos(occurredAt.plus(RELATED_LOG_AFTER)),
+                    MAX_RELATED_LOGS);
+
+            List<String> lines = new ArrayList<>();
+            for (LokiLogEntry entry : entries) {
+                ServiceLog related = ServiceLog.parse(entry, objectMapper);
+                lines.add(related.occurredAt().format(LOG_TIME_FORMAT) + " [" + related.service() + "] "
+                        + related.level() + " " + related.loggerName() + " - " + abbreviate(related.message()));
+            }
+            return lines;
+        } catch (RestClientException | IllegalArgumentException e) {
+            log.warn("같은 요청의 다른 서비스 로그 조회 실패 - 관련 로그 없이 분석합니다. requestId={}", requestId, e);
+            return List.of();
+        }
+    }
+
+    private long toNanos(Instant instant) {
+        return instant.getEpochSecond() * 1_000_000_000L + instant.getNano();
+    }
+
+    private String abbreviate(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() > MAX_RELATED_MESSAGE_LENGTH ? text.substring(0, MAX_RELATED_MESSAGE_LENGTH) + "..." : text;
+    }
+
+    private record AnalysisTarget(Long analysisId, Long eventId) {
+    }
+
+    // 프롬프트 길이를 줄이려 예외 블록마다 앱 프레임 우선으로 5개만 남긴다 (30줄 이하는 원문, 파싱 실패 시 앞 30줄)
     String trimStackTrace(String rawStackTrace) {
         if (rawStackTrace == null || rawStackTrace.isBlank()) {
             return rawStackTrace;
@@ -139,13 +205,11 @@ public class ErrorAnalysisExecutor {
 
         String[] lines = rawStackTrace.split("\n");
 
-        // 1단계: 짧은 스택 트레이스 바이패스
         if (lines.length <= SHORT_THRESHOLD) {
             return rawStackTrace;
         }
 
         try {
-            // 2단계: 예외 블록 분리
             List<List<String>> blocks = new ArrayList<>();
             List<String> currentBlock = new ArrayList<>();
 
@@ -161,7 +225,6 @@ public class ErrorAnalysisExecutor {
                 blocks.add(currentBlock);
             }
 
-            // 3~5단계: 블록별 프레임 선별 후 재조립
             StringBuilder result = new StringBuilder();
             for (int b = 0; b < blocks.size(); b++) {
                 List<String> block = blocks.get(b);
@@ -169,11 +232,9 @@ public class ErrorAnalysisExecutor {
                     result.append("\n");
                 }
 
-                // 헤더 줄(예외 메시지 또는 Caused by 줄) 추출
                 String header = block.get(0);
                 result.append(header);
 
-                // at 프레임 분류
                 List<String> appFrames = new ArrayList<>();
                 List<String> otherFrames = new ArrayList<>();
                 int totalFrames = 0;
@@ -191,7 +252,7 @@ public class ErrorAnalysisExecutor {
                     }
                 }
 
-                // 4단계: 앱 프레임 우선, 남은 슬롯에 프레임워크 프레임 채우기
+                // 앱 프레임을 먼저 채우고 남은 자리에 프레임워크 프레임을 넣는다
                 List<String> selected = new ArrayList<>();
                 int appCount = Math.min(appFrames.size(), MAX_FRAMES_PER_BLOCK);
                 for (int i = 0; i < appCount; i++) {
@@ -216,7 +277,6 @@ public class ErrorAnalysisExecutor {
             return result.toString();
 
         } catch (Exception e) {
-            // 6단계: 파싱 실패 fallback — 앞 30줄만 반환
             log.warn("스택 트레이스 파싱 실패, 앞 {}줄로 대체", SHORT_THRESHOLD, e);
             List<String> fallback = new ArrayList<>();
             for (int i = 0; i < Math.min(lines.length, SHORT_THRESHOLD); i++) {
@@ -233,56 +293,5 @@ public class ErrorAnalysisExecutor {
             }
         }
         return false;
-    }
-
-    private static final Pattern MARKDOWN_JSON_PATTERN = Pattern.compile("```(?:json)?\\s*\\n?(.*?)\\n?```", Pattern.DOTALL);
-
-    /**
-     * Groq 응답에서 JSON을 추출한다.
-     * 1) 순수 JSON 파싱 시도
-     * 2) markdown 코드 블록(```json ... ```) 내부 추출
-     * 3) 첫 번째 '{' ~ 마지막 '}' 범위 추출
-     * 모두 실패하면 null 반환
-     */
-    String extractJson(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-
-        String trimmed = raw.trim();
-
-        // 1단계: 순수 JSON 파싱 시도
-        if (trimmed.startsWith("{")) {
-            try {
-                objectMapper.readTree(trimmed);
-                return trimmed;
-            } catch (Exception ignored) {
-            }
-        }
-
-        // 2단계: markdown 코드 블록 제거
-        Matcher matcher = MARKDOWN_JSON_PATTERN.matcher(trimmed);
-        if (matcher.find()) {
-            String extracted = matcher.group(1).trim();
-            try {
-                objectMapper.readTree(extracted);
-                return extracted;
-            } catch (Exception ignored) {
-            }
-        }
-
-        // 3단계: 첫 번째 '{' ~ 마지막 '}' 범위 추출
-        int first = trimmed.indexOf('{');
-        int last = trimmed.lastIndexOf('}');
-        if (first != -1 && last > first) {
-            String extracted = trimmed.substring(first, last + 1);
-            try {
-                objectMapper.readTree(extracted);
-                return extracted;
-            } catch (Exception ignored) {
-            }
-        }
-
-        return null;
     }
 }
