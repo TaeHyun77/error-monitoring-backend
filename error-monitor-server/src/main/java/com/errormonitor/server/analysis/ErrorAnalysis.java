@@ -1,7 +1,7 @@
 package com.errormonitor.server.analysis;
 
 import com.errormonitor.server.common.BaseTime;
-import com.errormonitor.server.error.group.ErrorGroup;
+import com.errormonitor.server.error.event.ErrorEvent;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -15,14 +15,13 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "error_analyses")
 public class ErrorAnalysis extends BaseTime {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "error_group_id", unique = true, nullable = false)
-    private ErrorGroup errorGroup;
+    @JoinColumn(name = "error_event_id", unique = true, nullable = false)
+    private ErrorEvent errorEvent;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -40,8 +39,8 @@ public class ErrorAnalysis extends BaseTime {
     private LocalDateTime completedAt;
 
     @Builder
-    public ErrorAnalysis(ErrorGroup errorGroup) {
-        this.errorGroup = errorGroup;
+    public ErrorAnalysis(ErrorEvent errorEvent) {
+        this.errorEvent = errorEvent;
         this.status = AnalysisStatus.PENDING;
     }
 

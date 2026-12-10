@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "rootCause": {
+      "type": "string",
+      "description": "근본 원인에 대한 서술형 한글 설명. 오류 발생 파일명과 라인 번호를 포함한다."
+    },
+    "solutions": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "codeExample": { "type": "string" },
+          "recommended": { "type": "boolean" }
+        },
+        "required": ["title", "description", "codeExample", "recommended"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["rootCause", "solutions"],
+  "additionalProperties": false
+}
