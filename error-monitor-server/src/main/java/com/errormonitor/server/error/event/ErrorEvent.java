@@ -1,6 +1,7 @@
 package com.errormonitor.server.error.event;
 
 import com.errormonitor.server.common.BaseTime;
+import com.errormonitor.server.error.group.ErrorGroup;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -61,6 +62,9 @@ public class ErrorEvent extends BaseTime {
 
     private String errorCode;
 
+    // 로그를 남긴 클래스. 앱 프레임이 없는 이벤트는 이 값이 그룹 기준의 위치라, 기준을 바꿔 다시 계산할 때 필요하다
+    private String loggerName;
+
     // 로그가 남은 시각 (createdAt은 저장 시각이라 최대 수집 주기만큼 늦다)
     private LocalDateTime occurredAt;
 
@@ -68,12 +72,18 @@ public class ErrorEvent extends BaseTime {
     @Column(unique = true, length = 64)
     private String logKey;
 
+    // 그룹화 도입 전에 저장된 이벤트는 null이다
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "error_group_id")
+    private ErrorGroup errorGroup;
+
     @Builder
     public ErrorEvent(String projectId, String service, String exceptionType,
                       String message, String stackTrace, String sourceClass,
                       String sourceMethod, Integer sourceLineNumber,
                       String requestMethod, String requestUrl, String requestId,
-                      String errorCode, LocalDateTime occurredAt, String logKey) {
+                      String errorCode, String loggerName, LocalDateTime occurredAt, String logKey,
+                      ErrorGroup errorGroup) {
         this.projectId = projectId;
         this.service = service;
         this.exceptionType = exceptionType;
@@ -86,7 +96,9 @@ public class ErrorEvent extends BaseTime {
         this.requestUrl = requestUrl;
         this.requestId = requestId;
         this.errorCode = errorCode;
+        this.loggerName = loggerName;
         this.occurredAt = occurredAt;
         this.logKey = logKey;
+        this.errorGroup = errorGroup;
     }
 }
