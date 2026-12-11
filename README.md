@@ -26,7 +26,7 @@ ETC : GitHub API, Slack API, LLM API 연동<br><br>
 **동작 흐름**
 
 <pre>
-ERROR 로그 기록 → Loki 주기 조회(1분) → ErrorEvent 저장 → Fingerprint로 에러 그룹화 → 새 그룹이면 Slack 알림 + AI 분석 예약 → Dashboard 표시
+ERROR 로그 기록 → Loki 주기 조회(1분) → ErrorEvent 저장 → Fingerprint로 에러 그룹화 → 그룹 상태와 쿨다운으로 Slack 알림 판단 (새 그룹, 재발이면 AI 분석 예약) → Dashboard 표시
 </pre><br>
 
 **AI 분석 흐름**
@@ -37,7 +37,7 @@ StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 �
 
 ### 에러 그룹화
 ---
-같은 원인의 에러를 하나의 그룹(ErrorGroup)으로 묶고, **그룹이 처음 생길 때만** Slack 알림과 AI 자동 분석을 수행합니다. 같은 에러가 반복되면 이벤트는 모두 저장하지만 알림과 분석은 다시 만들지 않으므로, 알림 폭주와 하루 분석 상한 소진을 막습니다.<br><br>
+같은 원인의 에러를 하나의 그룹(ErrorGroup)으로 묶고, 알림과 AI 자동 분석은 에러 한 건이 아니라 **그룹 단위**로 판단합니다. 같은 에러가 반복되면 이벤트는 모두 저장하지만 알림은 쿨다운 간격으로만 보내므로, 알림 폭주와 하루 분석 상한 소진을 막습니다.<br><br>
 
 **그룹 기준 (Fingerprint)**
 
@@ -58,6 +58,39 @@ StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 �
 * 원인 예외는 예외를 감싸서 다시 던질 때 원인이 다른 에러가 한 그룹이 되지 않도록 바깥 예외와 함께 사용합니다.<br><br>
 
 ⇒ 같은 메서드 안에서 원인이 다른 같은 종류의 예외는 한 그룹으로 묶입니다. 그룹을 잘게 나누면 알림이 늘어나므로, 반복에 강한 기준을 우선했습니다.<br><br>
+
+**알림 정책**
+
+그룹은 `OPEN`(기본), `RESOLVED`(해결됨), `IGNORED`(무시됨) 상태를 가지며, 에러가 들어올 때 상태와 쿨다운으로 알림을 정합니다.
+
+| 상황 | Slack 알림 | AI 분석 |
+|---|---|---|
+| 새 그룹 | 새 에러 발생 | 예약 |
+| `RESOLVED` 그룹에 새 에러 (재발) | 해결된 에러 재발 (쿨다운 무시, 그룹은 `OPEN`으로 전환) | 다시 예약 |
+| `OPEN` 그룹, 마지막 알림 후 쿨다운이 지남 | 에러 계속 발생 + 지난 알림 이후 건수 | 없음 |
+| `OPEN` 그룹, 쿨다운 안 | 없음 (저장만) | 없음 |
+| `IGNORED` 그룹 | 없음 (저장만) | 없음 |
+
+* 쿨다운은 `collector.alert-cooldown`(기본 1시간, 환경변수 `COLLECTOR_ALERT_COOLDOWN`)으로 설정합니다.
+  
+* 쿨다운은 서버 시각이 아니라 **로그 발생 시각** 기준입니다. 서버 재시작 후 밀린 로그를 따라잡을 때 알림이 몰리지 않습니다.
+  
+* 별도의 휴면 기간은 두지 않습니다. 잠잠하던 에러가 다시 나면 쿨다운이 지나 있으므로 다시 알림이 갑니다.<br><br>
+
+**그룹 상태 변경**
+
+Slack 알림의 그룹 ID(또는 이벤트 조회 응답의 `errorGroupId`)로 상태를 바꿉니다.
+
+```bash
+# 수정 배포 후 해결됨으로 표시 → 다시 발생하면 재발 알림과 AI 재분석
+curl -X PATCH http://localhost:8090/api/error-groups/{groupId}/status \
+  -H 'Content-Type: application/json' -d '{"status": "RESOLVED"}'
+
+# 원인을 알고 있어 알림만 끄고 싶을 때 (이벤트는 계속 저장)
+curl -X PATCH http://localhost:8090/api/error-groups/{groupId}/status \
+  -H 'Content-Type: application/json' -d '{"status": "IGNORED"}'
+```
+<br>
 
 ### 에러 감지 방식
 ---

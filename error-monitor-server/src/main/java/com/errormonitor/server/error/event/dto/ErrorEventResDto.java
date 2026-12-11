@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ErrorEventResDto {
     private Long id;
+    // 그룹 상태를 바꿀 때 쓰는 식별자. 그룹화 도입 전 이벤트는 null
+    private Long errorGroupId;
     private String projectId;
     private String service;
     private String errorCode;
@@ -34,6 +36,7 @@ public class ErrorEventResDto {
     public static ErrorEventResDto from(ErrorEvent event) {
         return ErrorEventResDto.builder()
                 .id(event.getId())
+                .errorGroupId(event.getErrorGroup() != null ? event.getErrorGroup().getId() : null)
                 .projectId(event.getProjectId())
                 .service(event.getService())
                 .errorCode(event.getErrorCode())
