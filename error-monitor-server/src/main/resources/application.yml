@@ -42,6 +42,8 @@ collector:
   project-id: ecommerce
   github-repo: TaeHyun77/ecommerce-msa-backend
   app-package: com.park.ecommerce
+  # 같은 그룹에 다시 알리기까지의 최소 간격. 해결됨 그룹의 재발은 이 값과 관계없이 바로 알린다
+  alert-cooldown: ${COLLECTOR_ALERT_COOLDOWN:PT1H}
 
 analysis:
   # 오늘 만들어진 분석(수동 포함)이 이 값에 닿으면 자동 분석을 건너뛴다

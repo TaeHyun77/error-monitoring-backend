@@ -10,11 +10,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 
 @Service
 public class SlackNotificationService {
     private static final Logger log = LoggerFactory.getLogger(SlackNotificationService.class);
+    private static final DateTimeFormatter ALERT_TIME_FORMAT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
     private final SlackNotificationProperties properties;
     private final HttpClient httpClient;
@@ -61,23 +63,38 @@ public class SlackNotificationService {
                 ? Objects.toString(event.getRequestMethod(), "") + " " + event.getRequestUrl()
                 : "N/A";
 
-        String text = String.format("\uD83D\uDEA8 *새 에러 발생*\n\n"
+        String text = String.format("\uD83D\uDEA8 *%s*\n\n"
                         + "*프로젝트:* %s\n"
                         + "*서비스:* %s\n"
+                        + "*그룹 ID:* %s\n"
                         + "*예외 타입:* `%s`\n"
                         + "*메시지:* %s\n"
                         + "*요청:* `%s`\n"
                         + "*발생 위치:* `%s`\n"
-                        + "*requestId:* `%s`",
+                        + "*requestId:* `%s`%s",
+                notification.type().getTitle(),
                 event.getProjectId(),
                 Objects.toString(event.getService(), "N/A"),
+                event.getErrorGroup() != null ? event.getErrorGroup().getId() : "N/A",
                 event.getExceptionType(),
                 truncate(event.getMessage(), 200),
                 request.strip(),
                 formatSourceLocation(event),
-                Objects.toString(event.getRequestId(), "N/A"));
+                Objects.toString(event.getRequestId(), "N/A"),
+                formatCountSinceLastAlert(notification));
 
         return "{\"text\": \"" + escapeJson(text) + "\"}";
+    }
+
+    // 계속 발생 알림에만 지난 알림 이후 건수를 붙인다
+    private String formatCountSinceLastAlert(NotificationEvent notification) {
+        if (notification.type() != AlertType.ONGOING) {
+            return "";
+        }
+        String since = notification.lastAlertedAt() != null
+                ? " (" + notification.lastAlertedAt().format(ALERT_TIME_FORMAT) + " 이후)"
+                : "";
+        return "\n*지난 알림 이후:* " + notification.countSinceLastAlert() + "건" + since;
     }
 
     private String formatSourceLocation(ErrorEvent event) {
