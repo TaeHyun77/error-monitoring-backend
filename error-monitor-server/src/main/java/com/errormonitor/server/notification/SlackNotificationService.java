@@ -61,7 +61,7 @@ public class SlackNotificationService {
                 ? Objects.toString(event.getRequestMethod(), "") + " " + event.getRequestUrl()
                 : "N/A";
 
-        String text = String.format("\uD83D\uDEA8 *에러 발생*\n\n"
+        String text = String.format("\uD83D\uDEA8 *새 에러 발생*\n\n"
                         + "*프로젝트:* %s\n"
                         + "*서비스:* %s\n"
                         + "*예외 타입:* `%s`\n"

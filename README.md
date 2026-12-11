@@ -26,7 +26,7 @@ ETC : GitHub API, Slack API, LLM API 연동<br><br>
 **동작 흐름**
 
 <pre>
-예외 발생 → SDK 자동 감지 → ErrorEvent 생성 → Fingerprint 생성 → 비동기 전송 → Error Server 저장 → 에러 그룹화 → Slack 알림 → AI 분석 수행 → Dashboard 표시
+ERROR 로그 기록 → Loki 주기 조회(1분) → ErrorEvent 저장 → Fingerprint로 에러 그룹화 → 새 그룹이면 Slack 알림 + AI 분석 예약 → Dashboard 표시
 </pre><br>
 
 **AI 분석 흐름**
@@ -34,6 +34,30 @@ ETC : GitHub API, Slack API, LLM API 연동<br><br>
 <pre>
 StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 요청 → 근본 원인 분석 → 해결 방안 생성 → Dashboard / Slack 알림
 </pre><br>
+
+### 에러 그룹화
+---
+같은 원인의 에러를 하나의 그룹(ErrorGroup)으로 묶고, **그룹이 처음 생길 때만** Slack 알림과 AI 자동 분석을 수행합니다. 같은 에러가 반복되면 이벤트는 모두 저장하지만 알림과 분석은 다시 만들지 않으므로, 알림 폭주와 하루 분석 상한 소진을 막습니다.<br><br>
+
+**그룹 기준 (Fingerprint)**
+
+아래 값을 이어 붙여 SHA-256으로 해시하고, 값이 같으면 같은 그룹으로 봅니다.
+
+| 기준 | 출처 | 예시 |
+|---|---|---|
+| 프로젝트, 서비스 | 설정값, Loki `service` 라벨 | `ecommerce`, `payment-service` |
+| 예외 타입 | 스택 트레이스 첫 줄 (없으면 errorCode, 로거 이름) | `java.lang.IllegalStateException` |
+| 원인 예외 | 들여쓰기 없는 마지막 `Caused by:` | `java.net.ConnectException` |
+| 발생 위치 | 첫 앱 코드 프레임의 클래스.메서드 (없으면 로거 이름) | `PaymentService.approve` |
+| 정규화 메시지 | 스택과 errorCode가 모두 없을 때만, 메시지 앞 200자 | `[서킷] paymentService 상태 변경 CLOSED -> OPEN 실패율=?` |
+
+* 줄 번호와 람다 번호(`lambda$approve$0`의 `$0`)는 코드 수정이나 배포 때마다 바뀌므로 기준에서 제외합니다.
+  
+* 메시지는 요청마다 다른 값(주문번호 등)이 섞이므로 기본적으로 제외합니다. 스택과 errorCode가 없는 로그만 같은 클래스가 남긴 다른 문제를 구분하기 위해 사용하며, `key=값`의 값, UUID, 긴 16진수, 숫자는 `?`로 바꿉니다.
+  
+* 원인 예외는 예외를 감싸서 다시 던질 때 원인이 다른 에러가 한 그룹이 되지 않도록 바깥 예외와 함께 사용합니다.<br><br>
+
+⇒ 같은 메서드 안에서 원인이 다른 같은 종류의 예외는 한 그룹으로 묶입니다. 그룹을 잘게 나누면 알림이 늘어나므로, 반복에 강한 기준을 우선했습니다.<br><br>
 
 ### 에러 감지 방식
 ---

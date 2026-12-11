@@ -8,6 +8,7 @@ public final class StackTraceParser {
     // "\tat com.park.ecommerce.order.OrderService.create(OrderService.java:42)" 형식. "java.base/" 같은 모듈 접두사도 허용한다
     private static final Pattern FRAME_PATTERN =
             Pattern.compile("^\\s*at\\s+(?:\\S+/)?([\\w.$]+)\\.([\\w$<>]+)\\(([^)]*)\\)");
+    private static final String CAUSED_BY = "Caused by: ";
 
     private StackTraceParser() {
     }
@@ -21,6 +22,21 @@ public final class StackTraceParser {
         int colon = firstLine.indexOf(':');
         String head = colon >= 0 ? firstLine.substring(0, colon) : firstLine;
         return head.isBlank() ? null : head.strip().split("\\s+")[0];
+    }
+
+    // 들여쓰기 없는 마지막 "Caused by:"의 예외 클래스. 감싼 예외에 가려진 실제 원인을 꺼낸다
+    // Suppressed 블록 안의 Caused by는 들여쓰기돼 있어 제외된다. 바깥 예외가 먼저 나오는 기본 출력 순서를 전제로 한다
+    public static String rootCauseClass(String stackTrace) {
+        if (stackTrace == null) {
+            return null;
+        }
+        String rootCause = null;
+        for (String line : stackTrace.split("\n")) {
+            if (line.startsWith(CAUSED_BY)) {
+                rootCause = exceptionClass(line.substring(CAUSED_BY.length()));
+            }
+        }
+        return rootCause;
     }
 
     // Caused by 블록까지 포함해 찾는다

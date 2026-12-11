@@ -4,6 +4,8 @@ import com.errormonitor.server.analysis.ErrorAnalysisService;
 import com.errormonitor.server.error.collect.StackTraceParser.AppFrame;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.event.repository.ErrorEventRepository;
+import com.errormonitor.server.error.group.ErrorGroup;
+import com.errormonitor.server.error.group.repository.ErrorGroupRepository;
 import com.errormonitor.server.loki.LokiLogEntry;
 import com.errormonitor.server.loki.ServiceLog;
 import com.errormonitor.server.notification.NotificationEvent;
@@ -18,9 +20,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 
-// ERROR 로그 한 줄을 한 건으로 저장하고 Slack 알림과 자동 분석을 예약한다
-// 반복되는 에러를 묶는 일은 알람 규칙(수집 쪽)이 맡으므로 여기서는 묶지 않는다
+// ERROR 로그 한 줄을 한 건으로 저장하고 fingerprint로 그룹에 묶는다
+// 같은 에러가 반복될 때 알림과 분석이 쏟아지지 않도록, 새 그룹이 생길 때만 Slack 알림과 자동 분석을 예약한다
+// 그룹 생성은 수집 스케줄러 한 스레드에서만 일어나 동시 생성을 고려하지 않는다 (fingerprint unique 제약이 최종 방어)
 @Slf4j
 @RequiredArgsConstructor
 @Service
@@ -28,6 +32,7 @@ public class ErrorCollectService {
     private static final int MAX_MESSAGE_LENGTH = 1000;
 
     private final ErrorEventRepository errorEventRepository;
+    private final ErrorGroupRepository errorGroupRepository;
     private final ErrorAnalysisService errorAnalysisService;
     private final CollectorProperties properties;
     private final ObjectMapper objectMapper;
@@ -43,11 +48,25 @@ public class ErrorCollectService {
 
         ServiceLog serviceLog = ServiceLog.parse(entry, objectMapper);
         AppFrame frame = StackTraceParser.firstAppFrame(serviceLog.stackTrace(), properties.getAppPackage());
+        String exceptionType = exceptionType(serviceLog);
+
+        String fingerprint = ErrorFingerprint.of(properties.getProjectId(), serviceLog, exceptionType, frame);
+        Optional<ErrorGroup> existingGroup = errorGroupRepository.findByFingerprint(fingerprint);
+        ErrorGroup group = existingGroup.orElseGet(() -> errorGroupRepository.save(ErrorGroup.builder()
+                .projectId(properties.getProjectId())
+                .service(serviceLog.service())
+                .fingerprint(fingerprint)
+                .exceptionType(exceptionType)
+                .sourceClass(frame != null ? frame.className() : null)
+                .sourceMethod(frame != null ? frame.methodName() : null)
+                .firstSeenAt(serviceLog.occurredAt())
+                .build()));
+        boolean newGroup = existingGroup.isEmpty();
 
         ErrorEvent event = errorEventRepository.save(ErrorEvent.builder()
                 .projectId(properties.getProjectId())
                 .service(serviceLog.service())
-                .exceptionType(exceptionType(serviceLog))
+                .exceptionType(exceptionType)
                 .message(truncate(serviceLog.message()))
                 .stackTrace(serviceLog.stackTrace())
                 .sourceClass(frame != null ? frame.className() : null)
@@ -57,15 +76,19 @@ public class ErrorCollectService {
                 .requestUrl(serviceLog.uri())
                 .requestId(serviceLog.requestId())
                 .errorCode(serviceLog.errorCode())
+                .loggerName(serviceLog.loggerName())
                 .occurredAt(serviceLog.occurredAt())
                 .logKey(logKey)
+                .errorGroup(group)
                 .build());
 
-        errorAnalysisService.reserveAutoAnalysis(event);
-        eventPublisher.publishEvent(new NotificationEvent(event));
+        if (newGroup) {
+            errorAnalysisService.reserveAutoAnalysis(event);
+            eventPublisher.publishEvent(new NotificationEvent(event));
+        }
 
-        log.info("[에러 수집] service={}, eventId={}, requestId={}",
-                serviceLog.service(), event.getId(), serviceLog.requestId());
+        log.info("[에러 수집] service={}, eventId={}, groupId={}, newGroup={}, requestId={}",
+                serviceLog.service(), event.getId(), group.getId(), newGroup, serviceLog.requestId());
         return true;
     }
 
