@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 // stack_trace는 예외를 함께 남긴 로그에만, errorCode·method·uri는 예외 처리 로그에만 있다
+// route는 gateway가 하위 서비스 호출 실패 로그에 남기는 대상 서비스 이름이다
 public record ServiceLog(
         long timestampNanos,
         String service,
@@ -19,7 +20,8 @@ public record ServiceLog(
         String requestId,
         String errorCode,
         String method,
-        String uri
+        String uri,
+        String route
 ) {
 
     public static ServiceLog parse(LokiLogEntry entry, ObjectMapper objectMapper) {
@@ -42,7 +44,8 @@ public record ServiceLog(
                 text(json, "requestId"),
                 text(json, "errorCode"),
                 text(json, "method"),
-                text(json, "uri")
+                text(json, "uri"),
+                text(json, "route")
         );
     }
 

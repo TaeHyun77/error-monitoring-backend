@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
  * 같은 원인의 에러를 한 그룹으로 묶는 기준값을 만든다.
  * - 프로젝트, 서비스, 예외 타입, 원인 예외 타입(마지막 Caused by), 발생 위치(첫 앱 프레임 class.method)
  * - 스택과 errorCode가 모두 없을 때만 정규화한 메시지
+ * - gateway 로그의 route(대상 하위 서비스)는 위치 뒤에 붙인다
  * 줄 번호와 람다 번호는 배포 때마다 바뀌어 같은 에러가 새 그룹으로 잡히므로 넣지 않는다.
  */
 public final class ErrorFingerprint {
@@ -38,6 +39,11 @@ public final class ErrorFingerprint {
         String location = frame != null
                 ? frame.className() + "." + LAMBDA_INDEX.matcher(frame.methodName()).replaceFirst("")
                 : Objects.toString(serviceLog.loggerName(), "");
+        // gateway의 하위 서비스 연결 실패는 앱 프레임이 없어 위치가 로거 하나로 같으므로, 대상 서비스별로 나눠야 서로 다른 장애를 각각 알린다
+        // route가 없는 로그는 해시 입력이 이전과 같아야 기존 그룹이 유지되므로 있을 때만 붙인다
+        if (serviceLog.route() != null) {
+            location += "@" + serviceLog.route();
+        }
         return sha256(String.join("\n",
                 Objects.toString(projectId, ""), Objects.toString(serviceLog.service(), ""),
                 exceptionType, rootCause, location, messageKey(serviceLog)));
