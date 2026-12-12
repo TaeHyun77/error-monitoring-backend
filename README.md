@@ -48,7 +48,7 @@ StackTrace 수집 → StackTrace 정제 → GitHub 코드 조회 → AI 분석 �
 | 프로젝트, 서비스 | 설정값, Loki `service` 라벨 | `ecommerce`, `payment-service` |
 | 예외 타입 | 스택 트레이스 첫 줄 (없으면 errorCode, 로거 이름) | `java.lang.IllegalStateException` |
 | 원인 예외 | 들여쓰기 없는 마지막 `Caused by:` | `java.net.ConnectException` |
-| 발생 위치 | 첫 앱 코드 프레임의 클래스.메서드 (없으면 로거 이름) | `PaymentService.approve` |
+| 발생 위치 | 첫 앱 코드 프레임의 클래스.메서드 (없으면 로거 이름), gateway 로그는 대상 하위 서비스(`route`)를 덧붙임 | `PaymentService.approve`, `RoutingLogFilter@member-service` |
 | 정규화 메시지 | 스택과 errorCode가 모두 없을 때만, 메시지 앞 200자 | `[서킷] paymentService 상태 변경 CLOSED -> OPEN 실패율=?` |
 
 * 줄 번호와 람다 번호(`lambda$approve$0`의 `$0`)는 코드 수정이나 배포 때마다 바뀌므로 기준에서 제외합니다.

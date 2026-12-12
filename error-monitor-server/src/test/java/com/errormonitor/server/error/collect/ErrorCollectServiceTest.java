@@ -154,6 +154,20 @@ class ErrorCollectServiceTest {
         verify(analysisService, never()).reserveAutoAnalysis(any());
     }
 
+    @Test
+    void gateway_연결_실패는_대상_하위_서비스별로_따로_알린다() {
+        service.collect(gatewayEntry(0, "member-service", "/api/members/test"));
+        service.collect(gatewayEntry(1, "promotion-service", "/api/promotions/any"));
+        service.collect(gatewayEntry(2, "member-service", "/api/auth/reissue"));
+
+        ArgumentCaptor<ErrorEvent> events = ArgumentCaptor.forClass(ErrorEvent.class);
+        verify(eventRepository, times(3)).save(events.capture());
+        assertThat(savedGroups).hasSize(2);
+        assertThat(publishedAlerts()).extracting(NotificationEvent::type)
+                .containsExactly(AlertType.NEW, AlertType.NEW);
+        assertThat(events.getAllValues().get(0).getRequestUrl()).isEqualTo("/api/members/test");
+    }
+
     private List<NotificationEvent> publishedAlerts() {
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
         verify(publisher, atLeastOnce()).publishEvent(captor.capture());
@@ -163,6 +177,17 @@ class ErrorCollectServiceTest {
     private ErrorGroup onlyGroup() {
         assertThat(savedGroups).hasSize(1);
         return savedGroups.values().iterator().next();
+    }
+
+    // 실제 gateway 하위 서비스 연결 실패 로그 형식 (앱 프레임 없음)
+    private LokiLogEntry gatewayEntry(long minutes, String route, String uri) {
+        String line = """
+                {"@timestamp":"2026-12-11T23:22:09.352+09:00","message":"[하위 서비스 응답 실패] GET %s -> route=%s",\
+                "logger_name":"com.park.ecommerce.gateway.RoutingLogFilter","level":"ERROR","requestId":"req-%s",\
+                "route":"%s","method":"GET","uri":"%s",\
+                "stack_trace":"io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused\\n\\tat io.netty.channel.unix.Errors.newConnectException0(Errors.java:166)\\nCaused by: java.net.ConnectException: Connection refused\\n",\
+                "service":"gateway-service"}""".formatted(uri, route, minutes, route, uri);
+        return new LokiLogEntry(BASE_NANOS + Duration.ofMinutes(minutes).toNanos(), "gateway-service", line);
     }
 
     // 쿨다운은 로그 발생 시각 기준이라, 기준 시각에서 minutes분 뒤에 남은 로그를 만든다
