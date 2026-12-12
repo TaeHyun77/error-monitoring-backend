@@ -112,7 +112,7 @@ public class ErrorCollectService {
         };
     }
 
-    // 분석은 새 그룹과 재발에만 예약해 하루 분석 상한을 아낀다
+    // 같은 에러가 반복될 때마다 분석하지 않도록 새 그룹과 재발에만 분석을 예약한다
     private void alert(ErrorGroup group, ErrorEvent event, AlertType alertType) {
         LocalDateTime lastAlertedAt = group.getLastNotifiedAt();
         long countSinceLastAlert = 0;
