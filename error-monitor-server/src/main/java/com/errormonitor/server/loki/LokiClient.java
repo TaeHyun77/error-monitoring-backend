@@ -51,7 +51,7 @@ public class LokiClient {
                 entries.add(new LokiLogEntry(Long.parseLong(value.get(0).asText()), service, value.get(1).asText()));
             }
         }
-        entries.sort(Comparator.comparingLong(LokiLogEntry::timestampNanos));
+        entries.sort(Comparator.comparingLong(LokiLogEntry::getTimestampNanos));
         return entries;
     }
 }

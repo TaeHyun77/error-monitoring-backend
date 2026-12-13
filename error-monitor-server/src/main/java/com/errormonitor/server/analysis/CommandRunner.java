@@ -1,5 +1,7 @@
 package com.errormonitor.server.analysis;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -14,18 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-// 외부 CLI를 셸 없이 인자 목록으로 실행해, 에러 메시지 같은 외부 입력이 명령어로 해석되지 않게 한다
+// git과 claude 같은 프로그램을 실행하여 결과(종료 코드, 출력)를 받아오는 클래스
 @Slf4j
 @Component
 public class CommandRunner {
-
-    public CommandResult run(List<String> command, Path workDir, Map<String, String> env, String stdin, Duration timeout) {
+    public CommandResult run(
+            List<String> command,
+            Path workDir,
+            Map<String, String> env,
+            String stdin,
+            Duration timeout
+    ) {
         Path stdoutFile = null;
         Path stderrFile = null;
         Process process = null;
 
         try {
-            // 파이프 버퍼가 차서 프로세스가 멈추지 않도록 출력을 임시 파일로 받는다
             stdoutFile = Files.createTempFile("error-monitor-cmd-out", ".log");
             stderrFile = Files.createTempFile("error-monitor-cmd-err", ".log");
 
@@ -61,7 +67,7 @@ public class CommandRunner {
         }
     }
 
-    // 프로세스가 입력을 읽기 전에 끝나면 쓰기가 실패할 수 있어, 실패 원인은 종료 코드와 stderr로 판단한다
+    // 프로세스가 입력을 읽기 전에 끝나면 쓰기가 실패할 수 있어, 실패 원인은 종료 코드와 stderr로 판단
     private void writeStdin(Process process, String stdin) {
         try (OutputStream in = process.getOutputStream()) {
             if (stdin != null) {
@@ -73,7 +79,9 @@ public class CommandRunner {
     }
 
     private void deleteQuietly(Path file) {
-        if (file == null) return;
+        if (file == null) {
+            return;
+        }
         try {
             Files.deleteIfExists(file);
         } catch (IOException e) {
@@ -81,6 +89,11 @@ public class CommandRunner {
         }
     }
 
-    public record CommandResult(int exitCode, String stdout, String stderr) {
+    @Getter
+    @RequiredArgsConstructor
+    public static class CommandResult {
+        private final int exitCode;
+        private final String stdout;
+        private final String stderr;
     }
 }

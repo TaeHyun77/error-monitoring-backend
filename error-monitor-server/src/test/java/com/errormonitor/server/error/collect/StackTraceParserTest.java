@@ -17,7 +17,9 @@ class StackTraceParserTest {
 
         AppFrame frame = StackTraceParser.firstAppFrame(stackTrace, APP);
 
-        assertThat(frame).isEqualTo(new AppFrame("com.park.ecommerce.gateway.RoutingFilter", "lambda$filter$0", 31));
+        assertThat(frame.getClassName()).isEqualTo("com.park.ecommerce.gateway.RoutingFilter");
+        assertThat(frame.getMethodName()).isEqualTo("lambda$filter$0");
+        assertThat(frame.getLineNumber()).isEqualTo(31);
         assertThat(StackTraceParser.exceptionClass(stackTrace)).isEqualTo("io.netty.channel.ConnectException");
     }
 
@@ -46,7 +48,8 @@ class StackTraceParserTest {
 
     @Test
     void 앱_프레임이_없으면_null이다() {
-        String stackTrace = "java.lang.IllegalStateException: boom\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\n";
+        String stackTrace = "java.lang.IllegalStateException: boom\n"
+                + "\tat java.base/java.lang.Thread.run(Thread.java:1583)\n";
 
         assertThat(StackTraceParser.firstAppFrame(stackTrace, APP)).isNull();
     }

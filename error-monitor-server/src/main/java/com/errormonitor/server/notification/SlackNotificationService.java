@@ -49,7 +49,7 @@ public class SlackNotificationService {
             if (response.statusCode() != 200) {
                 log.warn("Slack 알림 전송 실패 - statusCode: {}, body: {}", response.statusCode(), response.body());
             } else {
-                log.info("Slack 알림 전송 성공 - eventId: {}", event.errorEvent().getId());
+                log.info("Slack 알림 전송 성공 - eventId: {}", event.getErrorEvent().getId());
             }
         } catch (Exception e) {
             // 알림은 부가 기능이라 실패해도 기록만 하고 끝낸다
@@ -58,12 +58,12 @@ public class SlackNotificationService {
     }
 
     private String buildPayload(NotificationEvent notification) {
-        ErrorEvent event = notification.errorEvent();
+        ErrorEvent event = notification.getErrorEvent();
         String request = event.getRequestUrl() != null
                 ? Objects.toString(event.getRequestMethod(), "") + " " + event.getRequestUrl()
                 : "N/A";
 
-        String text = String.format("\uD83D\uDEA8 *%s*\n\n"
+        String text = String.format("🚨 *%s*\n\n"
                         + "*프로젝트:* %s\n"
                         + "*서비스:* %s\n"
                         + "*그룹 ID:* %s\n"
@@ -72,7 +72,7 @@ public class SlackNotificationService {
                         + "*요청:* `%s`\n"
                         + "*발생 위치:* `%s`\n"
                         + "*requestId:* `%s`%s",
-                notification.type().getTitle(),
+                notification.getType().getTitle(),
                 event.getProjectId(),
                 Objects.toString(event.getService(), "N/A"),
                 event.getErrorGroup() != null ? event.getErrorGroup().getId() : "N/A",
@@ -88,13 +88,13 @@ public class SlackNotificationService {
 
     // 계속 발생 알림에만 지난 알림 이후 건수를 붙인다
     private String formatCountSinceLastAlert(NotificationEvent notification) {
-        if (notification.type() != AlertType.ONGOING) {
+        if (notification.getType() != AlertType.ONGOING) {
             return "";
         }
-        String since = notification.lastAlertedAt() != null
-                ? " (" + notification.lastAlertedAt().format(ALERT_TIME_FORMAT) + " 이후)"
+        String since = notification.getLastAlertedAt() != null
+                ? " (" + notification.getLastAlertedAt().format(ALERT_TIME_FORMAT) + " 이후)"
                 : "";
-        return "\n*지난 알림 이후:* " + notification.countSinceLastAlert() + "건" + since;
+        return "\n*지난 알림 이후:* " + notification.getCountSinceLastAlert() + "건" + since;
     }
 
     private String formatSourceLocation(ErrorEvent event) {
@@ -109,12 +109,16 @@ public class SlackNotificationService {
     }
 
     private String truncate(String str, int maxLength) {
-        if (str == null) return "N/A";
+        if (str == null) {
+            return "N/A";
+        }
         return str.length() > maxLength ? str.substring(0, maxLength) + "..." : str;
     }
 
     private String escapeJson(String str) {
-        if (str == null) return "";
+        if (str == null) {
+            return "";
+        }
         return str.replace("\\", "\\\\")
                 .replace("\"", "\\\"")
                 .replace("\n", "\\n")

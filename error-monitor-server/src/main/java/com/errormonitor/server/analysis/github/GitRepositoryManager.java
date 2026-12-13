@@ -85,8 +85,8 @@ public class GitRepositoryManager {
         command.addAll(List.of(args));
 
         CommandResult result = commandRunner.run(command, workDir, gitEnv(), null, GIT_TIMEOUT);
-        if (result.exitCode() != 0) {
-            throw new IllegalStateException("git " + args[0] + " 실패: " + abbreviate(result.stderr().trim()));
+        if (result.getExitCode() != 0) {
+            throw new IllegalStateException("git " + args[0] + " 실패: " + abbreviate(result.getStderr().trim()));
         }
     }
 

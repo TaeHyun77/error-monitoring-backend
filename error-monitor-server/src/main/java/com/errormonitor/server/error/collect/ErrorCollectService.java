@@ -11,6 +11,7 @@ import com.errormonitor.server.loki.LokiLogEntry;
 import com.errormonitor.server.loki.ServiceLog;
 import com.errormonitor.server.notification.AlertType;
 import com.errormonitor.server.notification.NotificationEvent;
+import com.errormonitor.server.project.MonitoredProject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,11 +19,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.Optional;
 
 /**
@@ -48,43 +45,44 @@ public class ErrorCollectService {
 
     // 겹쳐 읽어 이미 저장한 로그면 false를 반환한다
     @Transactional
-    public boolean collect(LokiLogEntry entry) {
-        String logKey = logKey(entry);
+    public boolean collect(MonitoredProject project, LokiLogEntry entry) {
+        String logKey = entry.key();
         if (errorEventRepository.existsByLogKey(logKey)) {
             return false;
         }
 
         ServiceLog serviceLog = ServiceLog.parse(entry, objectMapper);
-        AppFrame frame = StackTraceParser.firstAppFrame(serviceLog.stackTrace(), properties.getAppPackage());
+        AppFrame frame = StackTraceParser.firstAppFrame(serviceLog.getStackTrace(), project.getAppPackage());
         String exceptionType = exceptionType(serviceLog);
 
-        String fingerprint = ErrorFingerprint.of(properties.getProjectId(), serviceLog, exceptionType, frame);
+        String fingerprint = ErrorFingerprint.of(project.getId(), serviceLog, exceptionType, frame);
         Optional<ErrorGroup> existingGroup = errorGroupRepository.findByFingerprint(fingerprint);
         ErrorGroup group = existingGroup.orElseGet(() -> errorGroupRepository.save(ErrorGroup.builder()
-                .projectId(properties.getProjectId())
-                .service(serviceLog.service())
+                .projectId(project.getId())
+                .service(serviceLog.getService())
                 .fingerprint(fingerprint)
                 .exceptionType(exceptionType)
-                .sourceClass(frame != null ? frame.className() : null)
-                .sourceMethod(frame != null ? frame.methodName() : null)
+                .sourceClass(frame != null ? frame.getClassName() : null)
+                .sourceMethod(frame != null ? frame.getMethodName() : null)
                 .firstSeenAt(serviceLog.occurredAt())
                 .build()));
         boolean newGroup = existingGroup.isEmpty();
 
         ErrorEvent event = errorEventRepository.save(ErrorEvent.builder()
-                .projectId(properties.getProjectId())
-                .service(serviceLog.service())
+                .projectId(project.getId())
+                .service(serviceLog.getService())
                 .exceptionType(exceptionType)
-                .message(truncate(serviceLog.message()))
-                .stackTrace(serviceLog.stackTrace())
-                .sourceClass(frame != null ? frame.className() : null)
-                .sourceMethod(frame != null ? frame.methodName() : null)
-                .sourceLineNumber(frame != null ? frame.lineNumber() : null)
-                .requestMethod(serviceLog.method())
-                .requestUrl(serviceLog.uri())
-                .requestId(serviceLog.requestId())
-                .errorCode(serviceLog.errorCode())
-                .loggerName(serviceLog.loggerName())
+                .message(truncate(serviceLog.getMessage()))
+                .stackTrace(serviceLog.getStackTrace())
+                .sourceClass(frame != null ? frame.getClassName() : null)
+                .sourceMethod(frame != null ? frame.getMethodName() : null)
+                .sourceLineNumber(frame != null ? frame.getLineNumber() : null)
+                .requestMethod(serviceLog.getMethod())
+                .requestUrl(serviceLog.getUri())
+                .requestId(serviceLog.getRequestId())
+                .errorCode(serviceLog.getErrorCode())
+                .loggerName(serviceLog.getLoggerName())
+                .level(serviceLog.getLevel())
                 .occurredAt(serviceLog.occurredAt())
                 .logKey(logKey)
                 .errorGroup(group)
@@ -96,7 +94,7 @@ public class ErrorCollectService {
         }
 
         log.info("[에러 수집] service={}, eventId={}, groupId={}, alert={}, requestId={}",
-                serviceLog.service(), event.getId(), group.getId(), alertType, serviceLog.requestId());
+                serviceLog.getService(), event.getId(), group.getId(), alertType, serviceLog.getRequestId());
         return true;
     }
 
@@ -131,28 +129,16 @@ public class ErrorCollectService {
         eventPublisher.publishEvent(new NotificationEvent(event, alertType, countSinceLastAlert, lastAlertedAt));
     }
 
-    // Loki가 같은 줄로 취급하는 기준(스트림, 타임스탬프, 본문)으로 중복을 판단한다
-    private String logKey(LokiLogEntry entry) {
-        String value = entry.service() + "\n" + entry.timestampNanos() + "\n" + entry.line();
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            // 모든 JVM이 SHA-256을 지원해야 하므로 발생하지 않는다
-            throw new IllegalStateException(e);
-        }
-    }
-
     // 스택 트레이스가 없으면 예외 클래스 대신 errorCode나 로거 이름으로 종류를 표시한다
     private String exceptionType(ServiceLog serviceLog) {
-        String exceptionClass = StackTraceParser.exceptionClass(serviceLog.stackTrace());
+        String exceptionClass = StackTraceParser.exceptionClass(serviceLog.getStackTrace());
         if (exceptionClass != null) {
             return exceptionClass;
         }
-        if (serviceLog.errorCode() != null) {
-            return serviceLog.errorCode();
+        if (serviceLog.getErrorCode() != null) {
+            return serviceLog.getErrorCode();
         }
-        return serviceLog.loggerName() != null ? serviceLog.loggerName() : "UNKNOWN";
+        return serviceLog.getLoggerName() != null ? serviceLog.getLoggerName() : "UNKNOWN";
     }
 
     private String truncate(String message) {

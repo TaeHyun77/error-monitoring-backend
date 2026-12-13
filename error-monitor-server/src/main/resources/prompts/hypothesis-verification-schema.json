@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": { "type": "string", "enum": ["CONFIRMED", "REFUTED", "UNVERIFIABLE"] },
+    "evidence": { "type": "string", "description": "판정 근거. 실제로 읽은 파일:라인이나 입력의 문구" },
+    "reasoning": { "type": "string", "description": "증거가 판정으로 이어지는 이유와 확인하지 못한 것" }
+  },
+  "required": ["verdict", "evidence", "reasoning"],
+  "additionalProperties": false
+}

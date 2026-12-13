@@ -25,6 +25,8 @@ public class ErrorAnalysisResDto {
     private AnalysisStatus status;
     private String rootCause;
     private List<AnalysisSolutionDto> solutions;
+    private Boolean causeConfirmed;
+    private List<AnalysisHypothesisDto> hypotheses;
     private String errorMessage;
     private LocalDateTime completedAt;
     private LocalDateTime createdAt;
@@ -40,10 +42,26 @@ public class ErrorAnalysisResDto {
                 .status(analysis.getStatus())
                 .rootCause(analysis.getRootCause())
                 .solutions(solutions)
+                .causeConfirmed(analysis.getCauseConfirmed())
+                .hypotheses(parseHypotheses(analysis))
                 .errorMessage(analysis.getErrorMessage())
                 .completedAt(analysis.getCompletedAt())
                 .createdAt(analysis.getCreatedAt())
                 .build();
+    }
+
+    private static List<AnalysisHypothesisDto> parseHypotheses(ErrorAnalysis analysis) {
+        String rawHypotheses = analysis.getHypotheses();
+        if (rawHypotheses == null || rawHypotheses.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        try {
+            return mapper.readValue(rawHypotheses, new TypeReference<List<AnalysisHypothesisDto>>() {});
+        } catch (Exception e) {
+            log.warn("AI 분석 가설 파싱 실패. analysisId={}", analysis.getId(), e);
+            return Collections.emptyList();
+        }
     }
 
     // 추천 해결책(recommended=true, 하나뿐)이 맨 앞에 오도록 정렬한다
