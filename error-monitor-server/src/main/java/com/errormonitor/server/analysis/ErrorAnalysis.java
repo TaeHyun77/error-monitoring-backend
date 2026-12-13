@@ -2,7 +2,17 @@ package com.errormonitor.server.analysis;
 
 import com.errormonitor.server.common.BaseTime;
 import com.errormonitor.server.error.event.ErrorEvent;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -10,6 +20,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
+// 에러 이벤트 한 건에 대한 AI 분석의 진행 상태 + 결과
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -36,6 +47,13 @@ public class ErrorAnalysis extends BaseTime {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
+    // 가설 검증으로 원인이 확인됐는지. false면 원인 미확정이라 solutions가 비어 있다. 가설 검증 도입 전 분석은 null
+    private Boolean causeConfirmed;
+
+    // 라운드별 가설과 판정 (AnalysisHypothesisDto 목록의 JSON)
+    @Column(columnDefinition = "TEXT")
+    private String hypotheses;
+
     private LocalDateTime completedAt;
 
     @Builder
@@ -48,10 +66,12 @@ public class ErrorAnalysis extends BaseTime {
         this.status = AnalysisStatus.IN_PROGRESS;
     }
 
-    public void completeAnalysis(String rootCause, String solutions) {
+    public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses) {
         this.status = AnalysisStatus.COMPLETED;
         this.rootCause = rootCause;
         this.solutions = solutions;
+        this.causeConfirmed = causeConfirmed;
+        this.hypotheses = hypotheses;
         this.completedAt = LocalDateTime.now();
     }
 

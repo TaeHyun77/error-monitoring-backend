@@ -35,28 +35,28 @@ public final class ErrorFingerprint {
 
     // 앱 프레임이 없으면(스택이 없거나 프레임워크 안에서만 발생) 로그를 남긴 로거로 위치를 대신한다
     public static String of(String projectId, ServiceLog serviceLog, String exceptionType, AppFrame frame) {
-        String rootCause = Objects.toString(StackTraceParser.rootCauseClass(serviceLog.stackTrace()), "");
+        String rootCause = Objects.toString(StackTraceParser.rootCauseClass(serviceLog.getStackTrace()), "");
         String location = frame != null
-                ? frame.className() + "." + LAMBDA_INDEX.matcher(frame.methodName()).replaceFirst("")
-                : Objects.toString(serviceLog.loggerName(), "");
+                ? frame.getClassName() + "." + LAMBDA_INDEX.matcher(frame.getMethodName()).replaceFirst("")
+                : Objects.toString(serviceLog.getLoggerName(), "");
         // gateway의 하위 서비스 연결 실패는 앱 프레임이 없어 위치가 로거 하나로 같으므로, 대상 서비스별로 나눠야 서로 다른 장애를 각각 알린다
         // route가 없는 로그는 해시 입력이 이전과 같아야 기존 그룹이 유지되므로 있을 때만 붙인다
-        if (serviceLog.route() != null) {
-            location += "@" + serviceLog.route();
+        if (serviceLog.getRoute() != null) {
+            location += "@" + serviceLog.getRoute();
         }
         return sha256(String.join("\n",
-                Objects.toString(projectId, ""), Objects.toString(serviceLog.service(), ""),
+                Objects.toString(projectId, ""), Objects.toString(serviceLog.getService(), ""),
                 exceptionType, rootCause, location, messageKey(serviceLog)));
     }
 
     // 스택과 errorCode가 모두 없으면 예외 타입과 위치가 둘 다 로거 이름이라, 같은 클래스가 남긴 다른 문제(서킷별 OPEN 등)를 메시지로 나눈다
     // errorCode가 있으면 그것이 이미 분류 기준이고 메시지에는 URI와 자유 문장이 섞여 있어 넣지 않는다
     private static String messageKey(ServiceLog serviceLog) {
-        boolean hasStackTrace = serviceLog.stackTrace() != null && !serviceLog.stackTrace().isBlank();
-        if (hasStackTrace || serviceLog.errorCode() != null || serviceLog.message() == null) {
+        boolean hasStackTrace = serviceLog.getStackTrace() != null && !serviceLog.getStackTrace().isBlank();
+        if (hasStackTrace || serviceLog.getErrorCode() != null || serviceLog.getMessage() == null) {
             return "";
         }
-        String message = serviceLog.message();
+        String message = serviceLog.getMessage();
         return normalize(message.length() > MESSAGE_KEY_LENGTH ? message.substring(0, MESSAGE_KEY_LENGTH) : message);
     }
 

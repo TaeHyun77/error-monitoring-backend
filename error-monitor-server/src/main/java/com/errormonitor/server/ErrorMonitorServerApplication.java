@@ -13,8 +13,6 @@ import java.util.TimeZone;
 @EnableAsync
 @EnableScheduling
 public class ErrorMonitorServerApplication {
-
-    // LocalDateTime으로 저장·표시하는 시각을 KST로 맞춘다
     @PostConstruct
     public void init() {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));

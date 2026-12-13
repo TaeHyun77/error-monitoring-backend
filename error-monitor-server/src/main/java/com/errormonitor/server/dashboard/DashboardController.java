@@ -2,7 +2,7 @@ package com.errormonitor.server.dashboard;
 
 import com.errormonitor.server.analysis.ErrorAnalysisService;
 import com.errormonitor.server.error.event.ErrorEventService;
-import com.errormonitor.server.project.ProjectService;
+import com.errormonitor.server.project.ProjectProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -14,13 +14,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 @Controller
 public class DashboardController {
 
-    private final ProjectService projectService;
+    private final ProjectProperties projectProperties;
     private final ErrorEventService errorEventService;
     private final ErrorAnalysisService errorAnalysisService;
 
     @GetMapping("/")
     public String dashboard(Model model) {
-        model.addAttribute("projects", projectService.getProjects());
+        model.addAttribute("projects", projectProperties.getProjects());
         return "dashboard";
     }
 

@@ -3,7 +3,8 @@ package com.errormonitor.server.error.collect;
 import com.errormonitor.server.error.collect.repository.CollectCursorRepository;
 import com.errormonitor.server.loki.LokiClient;
 import com.errormonitor.server.loki.LokiLogEntry;
-import com.errormonitor.server.project.ProjectService;
+import com.errormonitor.server.project.MonitoredProject;
+import com.errormonitor.server.project.ProjectProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,14 +30,21 @@ public class LokiErrorCollector {
     private final LokiClient lokiClient;
     private final ErrorCollectService errorCollectService;
     private final CollectCursorRepository cursorRepository;
-    private final ProjectService projectService;
-    private final CollectorProperties properties;
+    private final ProjectProperties projectProperties;
 
-    // 대시보드 목록과 분석 대상 저장소 조회에 프로젝트가 필요하다
-    // 첫 수집보다 먼저 등록되도록 스케줄러 시작 전인 @PostConstruct에서 실행한다
+    private MonitoredProject project;
+
+    // ERROR 로그를 프로젝트 구분 없이 읽으므로, 프로젝트가 둘 이상이면 어느 프로젝트의 로그인지 알 수 없다
+    // 여러 프로젝트를 수집하려면 프로젝트별 Loki 셀렉터와 커서가 먼저 필요하다
+    // 잘못된 프로젝트로 저장하기 전에 멈추도록 스케줄러 시작 전인 @PostConstruct에서 확인한다
     @PostConstruct
-    public void registerProject() {
-        projectService.registerProject(properties.getProjectId(), properties.getGithubRepo());
+    public void resolveProject() {
+        List<MonitoredProject> projects = projectProperties.getProjects();
+        if (projects.size() != 1) {
+            throw new IllegalStateException(
+                    "monitor.projects에는 프로젝트를 하나만 설정할 수 있습니다 (현재 " + projects.size() + "개)");
+        }
+        project = projects.get(0);
     }
 
     @Scheduled(fixedDelayString = "${collector.poll-interval}")
@@ -75,7 +83,7 @@ public class LokiErrorCollector {
                 return collected;
             }
 
-            long lastTimestamp = entries.get(entries.size() - 1).timestampNanos();
+            long lastTimestamp = entries.get(entries.size() - 1).getTimestampNanos();
             if (lastTimestamp == pageStart) {
                 log.warn("[Loki 수집] 같은 시각의 로그가 {}건을 넘어 일부를 건너뜁니다 - timestampNanos={}",
                         PAGE_LIMIT, lastTimestamp);
@@ -89,10 +97,10 @@ public class LokiErrorCollector {
     // 한 건의 실패(형식이 다른 로그 등)가 나머지 수집을 막지 않도록 건마다 격리한다
     private boolean collectIsolated(LokiLogEntry entry) {
         try {
-            return errorCollectService.collect(entry);
+            return errorCollectService.collect(project, entry);
         } catch (Exception e) {
             log.error("[Loki 수집] 에러 로그 저장 실패 - service={}, timestampNanos={}",
-                    entry.service(), entry.timestampNanos(), e);
+                    entry.getService(), entry.getTimestampNanos(), e);
             return false;
         }
     }

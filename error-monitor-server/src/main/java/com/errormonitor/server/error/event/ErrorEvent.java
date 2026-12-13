@@ -2,7 +2,16 @@ package com.errormonitor.server.error.event;
 
 import com.errormonitor.server.common.BaseTime;
 import com.errormonitor.server.error.group.ErrorGroup;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -62,6 +71,9 @@ public class ErrorEvent extends BaseTime {
 
     private String errorCode;
 
+    // AI 분석 입력에 넘기려고 저장한다. 컬럼 추가 이전에 수집된 이벤트는 null
+    private String level;
+
     // 로그를 남긴 클래스. 앱 프레임이 없는 이벤트는 이 값이 그룹 기준의 위치라, 기준을 바꿔 다시 계산할 때 필요하다
     private String loggerName;
 
@@ -82,7 +94,7 @@ public class ErrorEvent extends BaseTime {
                       String message, String stackTrace, String sourceClass,
                       String sourceMethod, Integer sourceLineNumber,
                       String requestMethod, String requestUrl, String requestId,
-                      String errorCode, String loggerName, LocalDateTime occurredAt, String logKey,
+                      String errorCode, String loggerName, String level, LocalDateTime occurredAt, String logKey,
                       ErrorGroup errorGroup) {
         this.projectId = projectId;
         this.service = service;
@@ -97,6 +109,7 @@ public class ErrorEvent extends BaseTime {
         this.requestId = requestId;
         this.errorCode = errorCode;
         this.loggerName = loggerName;
+        this.level = level;
         this.occurredAt = occurredAt;
         this.logKey = logKey;
         this.errorGroup = errorGroup;

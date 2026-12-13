@@ -9,19 +9,15 @@
     <h1 class="text-2xl font-bold text-gray-900 mb-6">프로젝트 목록</h1>
 
     <div th:if="${#lists.isEmpty(projects)}" class="text-center py-20 text-gray-400">
-        <p class="text-lg">등록된 프로젝트가 없습니다.</p>
+        <p class="text-lg">설정된 프로젝트가 없습니다. (monitor.projects)</p>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         <a th:each="project : ${projects}"
-           th:href="@{/dashboard/{pid}(pid=${project.projectId})}"
+           th:href="@{/dashboard/{pid}(pid=${project.id})}"
            class="block bg-white rounded-lg shadow hover:shadow-md transition-shadow p-6 border border-gray-200">
-            <h2 class="text-lg font-semibold text-gray-900" th:text="${project.name}">Project Name</h2>
-            <p class="text-sm text-gray-500 mt-1" th:text="${project.description} ?: '설명 없음'">Description</p>
-            <div class="mt-4 flex items-center justify-between text-xs text-gray-400">
-                <span th:text="'ID: ' + ${project.projectId}">ID</span>
-                <span th:text="${#temporals.format(project.createdAt, 'yyyy-MM-dd')}">2024-01-01</span>
-            </div>
+            <h2 class="text-lg font-semibold text-gray-900" th:text="${project.id}">project-id</h2>
+            <p class="text-sm text-gray-500 mt-1" th:text="${project.githubRepo} ?: '저장소 미설정'">owner/repo</p>
         </a>
     </div>
 </main>

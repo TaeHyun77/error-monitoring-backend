@@ -1,5 +1,8 @@
 package com.errormonitor.server.error.collect;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,6 +57,12 @@ public final class StackTraceParser {
         return null;
     }
 
+    // 프레임 줄이면 클래스 이름, 아니면 null. " at [Source: ...]" 같은 예외 메시지의 연속 줄은 프레임이 아니다
+    public static String frameClass(String line) {
+        Matcher matcher = FRAME_PATTERN.matcher(line);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
     // "OrderService.java:42" → 42, "Native Method"나 "Unknown Source" → null
     private static Integer lineNumber(String source) {
         int colon = source.lastIndexOf(':');
@@ -67,6 +76,11 @@ public final class StackTraceParser {
         }
     }
 
-    public record AppFrame(String className, String methodName, Integer lineNumber) {
+    @Getter
+    @RequiredArgsConstructor
+    public static class AppFrame {
+        private final String className;
+        private final String methodName;
+        private final Integer lineNumber;
     }
 }

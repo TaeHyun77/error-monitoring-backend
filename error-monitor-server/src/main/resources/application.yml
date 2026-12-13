@@ -27,7 +27,7 @@ notification:
 
 claude:
   command: ${CLAUDE_COMMAND:claude}
-  model: claude-opus-5-5
+  model: ${CLAUDE_MODEL:claude-opus-5-5}
   timeout-seconds: 600
 
 github:
@@ -37,10 +37,14 @@ github:
 loki:
   url: ${LOKI_URL:http://localhost:3100}
 
+# 모니터링 대상 프로젝트
+monitor:
+  projects:
+    - id: ecommerce
+      github-repo: TaeHyun77/ecommerce-msa-backend
+      app-package: com.park.ecommerce
+
 collector:
   poll-interval: ${COLLECTOR_POLL_INTERVAL:PT1M}
-  project-id: ecommerce
-  github-repo: TaeHyun77/ecommerce-msa-backend
-  app-package: com.park.ecommerce
   # 같은 그룹에 다시 알리기까지의 최소 간격. 해결됨 그룹의 재발은 이 값과 관계없이 바로 알린다
   alert-cooldown: ${COLLECTOR_ALERT_COOLDOWN:PT1H}
