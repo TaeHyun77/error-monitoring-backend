@@ -1,0 +1,44 @@
+apiVersion: 1
+
+# 알림 기준 - WARN은 개별 건이 아니라 급증할 때만 알림
+# ERROR 알림은 에러 분석 서버가 그룹 단위로 보내므로 여기서 다시 알리지 않음 (같은 에러가 두 번 알려지는 중복 방지)
+groups:
+  - orgId: 1
+    name: error-logs
+    folder: error-logs
+    interval: 1m
+    rules:
+      - uid: warn-log-spike
+        title: WARN 로그 급증
+        condition: C
+        data:
+          - refId: A
+            queryType: instant
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              queryType: instant
+              expr: sum by (project, service) (count_over_time({level="WARN"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                # 시작 기준값 - 실제 트래픽을 보고 조정
+                - evaluator: { type: gt, params: [20] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: '최근 5분 WARN {{ $values.A }}건 (기준 20건)'
+          description: 'Grafana Explore에서 sum by (errorCode) (count_over_time({project="{{ $labels.project }}", service="{{ $labels.service }}", level="WARN"} | json errorCode="errorCode" [5m])) 로 어떤 코드가 늘었는지 확인'
+
+# grafana-data 볼륨에 이미 등록된 ERROR 알림 규칙은 파일에서 빠져도 남으므로 명시적으로 삭제
+deleteRules:
+  - orgId: 1
+    uid: error-log-occurred

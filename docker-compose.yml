@@ -1,7 +1,30 @@
+name: observability
+
 services:
-  mysql:
+  loki:
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/config.yaml
+    ports:
+      - "3100:3100" # 호스트에서 직접 조회하거나 IDE로 분석 서버를 띄울 때 사용
+    volumes:
+      - ./monitoring/loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-http://localhost/slack-webhook-not-configured}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - loki
+
+  error-monitor-mysql:
     image: mysql:8.0
-    container_name: error-monitor-mysql
     environment:
       MYSQL_DATABASE: error_monitor
       MYSQL_USER: error_monitor
@@ -9,35 +32,44 @@ services:
       MYSQL_ROOT_PASSWORD: error_monitor
       TZ: Asia/Seoul
     ports:
-      # ecommerce의 MySQL이 3306을 쓰므로 3307로 연다
       - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
-    networks:
-      - airport-chat-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      retries: 30
 
   error-monitor-server:
     build: .
-    container_name: error-monitor-server
     ports:
       - "8090:8090"
     environment:
-      DB_HOST: mysql
+      DB_HOST: error-monitor-mysql
       DB_PORT: 3306
       DB_NAME: error_monitor
       DB_USERNAME: error_monitor
       DB_PASSWORD: error_monitor
-      GITHUB_TOKEN: ${GITHUB_TOKEN}
+      LOKI_URL: http://loki:3100
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       SLACK_ENABLED: ${SLACK_ENABLED:-false}
-      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      CLAUDE_CODE_OAUTH_TOKEN:
+    volumes:
+      - repos:/home/app/.error-monitor/repos # 재시작해도 전체 clone을 반복하지 않도록 유지
     depends_on:
-      - mysql
-    networks:
-      - airport-chat-net
+      error-monitor-mysql: { condition: service_healthy }
+      loki: { condition: service_started }
 
 volumes:
+  loki-data:
+  grafana-data:
+  repos:
   mysql-data:
+    external: true
+    name: error-monitor-mysql-data
 
 networks:
-  airport-chat-net:
+  default:
+    name: observability
     external: true
