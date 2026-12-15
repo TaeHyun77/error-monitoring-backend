@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ErrorAnalysisExecutorTest {
@@ -71,6 +73,17 @@ class ErrorAnalysisExecutorTest {
         assertThat(context.getRelatedLogs().get(0))
                 .contains("[member-service] WARN")
                 .contains("ORDER_SERVICE_UNAVAILABLE");
+    }
+
+    // Loki를 여러 프로젝트가 함께 쓰므로 같은 requestId라도 다른 프로젝트 로그는 프롬프트에 넣지 않는다
+    @Test
+    void 관련_로그는_이벤트의_프로젝트_라벨로만_조회한다() {
+        when(lokiClient.query(anyString(), anyLong(), anyLong(), anyInt())).thenReturn(List.of());
+
+        executor.buildContext(circuitOpenEvent("key"), APP_PACKAGE);
+
+        verify(lokiClient).query(startsWith("{project=\"ecommerce\", level=~\"WARN|ERROR\"}"),
+                anyLong(), anyLong(), anyInt());
     }
 
     @Test

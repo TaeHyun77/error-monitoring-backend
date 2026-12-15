@@ -1,0 +1,7 @@
+# 빌드 단계가 저장소 전체를 복사하므로, 비밀 값과 로컬 산출물이 이미지 레이어에 들어가지 않게 한다
+.env
+.git
+.idea
+.gradle
+**/build
+monitoring

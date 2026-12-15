@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
-// error_analyses.hypotheses 컬럼에 JSON으로 저장하고 상세 화면에 표시하는 라운드별 가설과 판정.
+// error_analyses.hypotheses 컬럼에 JSON으로 저장하고 상세 화면에 표시하는 라운드별 가설과 판정
 // 루트 심층 분석 대상으로 선택된 가설만 deepAnalysis 필드가 채워진다
 @Getter
 @Builder

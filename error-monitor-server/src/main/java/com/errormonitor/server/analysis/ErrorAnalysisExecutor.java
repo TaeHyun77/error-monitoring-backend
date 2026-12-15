@@ -143,13 +143,17 @@ public class ErrorAnalysisExecutor {
 
     // 같은 요청의 로그는 보조 근거라, 조회에 실패하면 빈 목록으로 분석을 계속한다
     // 원인이 같은 서비스의 직전 로그에 있을 수 있어(예: 서킷 OPEN 직전의 호출 실패 WARN) 서비스를 가리지 않고, 에러 자신의 줄만 뺀다
+    // Loki를 여러 프로젝트가 함께 쓰므로 다른 프로젝트 로그가 프롬프트에 섞이지 않도록 project 라벨로 제한한다
     private List<String> findRelatedLogs(ErrorEvent event) {
+        String projectId = event.getProjectId();
         String requestId = event.getRequestId();
-        if (requestId == null || event.getOccurredAt() == null || !SAFE_LABEL_VALUE.matcher(requestId).matches()) {
+        if (projectId == null || requestId == null || event.getOccurredAt() == null
+                || !SAFE_LABEL_VALUE.matcher(projectId).matches() || !SAFE_LABEL_VALUE.matcher(requestId).matches()) {
             return List.of();
         }
 
-        String query = "{level=~\"WARN|ERROR\"} |= \"" + requestId + "\" | json | requestId=\"" + requestId + "\"";
+        String query = "{project=\"" + projectId + "\", level=~\"WARN|ERROR\"} |= \"" + requestId
+                + "\" | json | requestId=\"" + requestId + "\"";
         Instant occurredAt = event.getOccurredAt().atZone(ZoneId.systemDefault()).toInstant();
 
         try {
