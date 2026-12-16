@@ -1,4 +1,4 @@
-package com.errormonitor.server.analysis.investigation;
+package com.errormonitor.server.analysis.usage;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

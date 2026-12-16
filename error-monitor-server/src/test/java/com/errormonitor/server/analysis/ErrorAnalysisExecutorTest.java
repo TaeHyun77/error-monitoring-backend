@@ -1,21 +1,19 @@
 package com.errormonitor.server.analysis;
 
 import com.errormonitor.server.analysis.ErrorAnalysisService.AnalysisTarget;
+import com.errormonitor.server.analysis.context.ErrorContextBuilder;
 import com.errormonitor.server.analysis.github.GitRepositoryManager;
-import com.errormonitor.server.analysis.investigation.ClaudeCallUsage;
-import com.errormonitor.server.analysis.investigation.ClaudeUsageRecorder;
-import com.errormonitor.server.analysis.investigation.ErrorContext;
 import com.errormonitor.server.analysis.investigation.Hypothesis;
 import com.errormonitor.server.analysis.investigation.HypothesisVerification;
-import com.errormonitor.server.analysis.investigation.RootCauseInvestigator;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator.InvestigationResult;
+import com.errormonitor.server.analysis.investigation.RootCauseInvestigator;
 import com.errormonitor.server.analysis.investigation.Verdict;
 import com.errormonitor.server.analysis.investigation.VerificationResult;
 import com.errormonitor.server.analysis.properties.AnalysisProperties;
+import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
+import com.errormonitor.server.analysis.usage.ClaudeUsageRecorder;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.event.repository.ErrorEventRepository;
-import com.errormonitor.server.loki.LokiClient;
-import com.errormonitor.server.loki.LokiLogEntry;
 import com.errormonitor.server.notification.AnalysisNotificationEvent;
 import com.errormonitor.server.project.MonitoredProject;
 import com.errormonitor.server.project.ProjectProperties;
@@ -25,13 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -39,28 +31,22 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ErrorAnalysisExecutorTest {
-    private static final Instant OCCURRED_AT = Instant.parse("2026-12-11T16:16:58Z");
-    private static final long OCCURRED_NANOS = OCCURRED_AT.getEpochSecond() * 1_000_000_000L;
     private static final String APP_PACKAGE = "com.park.ecommerce";
-    private static final String REQUEST_ID = "982eb329-5906-4f39-9f51-81c9976c6d8b";
 
-    private final LokiClient lokiClient = mock(LokiClient.class);
     private final ErrorAnalysisService analysisService = mock(ErrorAnalysisService.class);
     private final ErrorEventRepository errorEventRepository = mock(ErrorEventRepository.class);
     private final RootCauseInvestigator rootCauseInvestigator = mock(RootCauseInvestigator.class);
     private final GitRepositoryManager repositoryManager = mock(GitRepositoryManager.class);
+    private final ErrorContextBuilder contextBuilder = mock(ErrorContextBuilder.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private ErrorAnalysisExecutor executor;
 
@@ -70,7 +56,7 @@ class ErrorAnalysisExecutorTest {
         projectProperties.setProjects(List.of(new MonitoredProject("ecommerce", "owner/repo", APP_PACKAGE)));
         executor = new ErrorAnalysisExecutor(analysisService, errorEventRepository,
                 rootCauseInvestigator, repositoryManager,
-                lokiClient, new ObjectMapper(), projectProperties, new AnalysisProperties(), eventPublisher);
+                contextBuilder, new ObjectMapper(), projectProperties, new AnalysisProperties(), eventPublisher);
     }
 
     @Test
@@ -153,71 +139,6 @@ class ErrorAnalysisExecutorTest {
         verify(analysisService, never()).claim(any());
     }
 
-    @Test
-    void 라이브러리_프레임이_많아도_앱_프레임은_축약에서_남긴다() throws IOException {
-        // Caused by 블록에 jackson 3(tools.jackson) 프레임 11개와 " at [Source: ...]" 줄이 앱 프레임보다 먼저 나온다
-        String trimmed = executor.trimStackTrace(load("search-kafka-json-parse-failed-full.txt"), APP_PACKAGE);
-
-        assertThat(trimmed)
-                .contains("at com.park.ecommerce.product.ProductIndexConsumer.index(ProductIndexConsumer.java:20)");
-        assertThat(trimmed).contains("Caused by: tools.jackson.core.exc.StreamReadException");
-    }
-
-    @Test
-    void 관련_로그는_같은_서비스의_직전_로그를_포함하고_에러_자신의_줄은_뺀다() {
-        LokiLogEntry self = new LokiLogEntry(OCCURRED_NANOS, "member-service", logLine("ERROR",
-                "com.park.ecommerce.common.logging.CircuitBreakerStateLogger",
-                "[서킷] orderService 상태 변경 CLOSED -> OPEN"));
-        LokiLogEntry previousWarn = new LokiLogEntry(OCCURRED_NANOS - 1_000_000, "member-service", logLine("WARN",
-                "com.park.ecommerce.exception.GlobalExceptionHandler",
-                "[ORDER_SERVICE_UNAVAILABLE] order-service 호출 실패"));
-        when(lokiClient.query(anyString(), anyLong(), anyLong(), anyInt())).thenReturn(List.of(previousWarn, self));
-
-        ErrorContext context = executor.buildContext(circuitOpenEvent(self.key()), APP_PACKAGE);
-
-        assertThat(context.getRelatedLogs()).hasSize(1);
-        assertThat(context.getRelatedLogs().get(0))
-                .contains("[member-service] WARN")
-                .contains("ORDER_SERVICE_UNAVAILABLE");
-    }
-
-    // Loki를 여러 프로젝트가 함께 쓰므로 같은 requestId라도 다른 프로젝트 로그는 프롬프트에 넣지 않는다
-    @Test
-    void 관련_로그는_이벤트의_프로젝트_라벨로만_조회한다() {
-        when(lokiClient.query(anyString(), anyLong(), anyLong(), anyInt())).thenReturn(List.of());
-
-        executor.buildContext(circuitOpenEvent("key"), APP_PACKAGE);
-
-        verify(lokiClient).query(startsWith("{project=\"ecommerce\", level=~\"WARN|ERROR\"}"),
-                anyLong(), anyLong(), anyInt());
-    }
-
-    @Test
-    void 예외_없이_남긴_로그는_예외_타입_대신_레벨과_로거를_넘긴다() {
-        when(lokiClient.query(anyString(), anyLong(), anyLong(), anyInt())).thenReturn(List.of());
-
-        ErrorContext context = executor.buildContext(circuitOpenEvent("key"), APP_PACKAGE);
-
-        assertThat(context.getExceptionType()).isNull();
-        assertThat(context.getLevel()).isEqualTo("ERROR");
-        assertThat(context.getLoggerName()).isEqualTo("com.park.ecommerce.common.logging.CircuitBreakerStateLogger");
-    }
-
-    // 스택 트레이스가 없어 수집 시 exceptionType이 로거 이름으로 채워진 이벤트
-    private ErrorEvent circuitOpenEvent(String logKey) {
-        return ErrorEvent.builder()
-                .projectId("ecommerce")
-                .service("member-service")
-                .exceptionType("com.park.ecommerce.common.logging.CircuitBreakerStateLogger")
-                .message("[서킷] orderService 상태 변경 CLOSED -> OPEN")
-                .loggerName("com.park.ecommerce.common.logging.CircuitBreakerStateLogger")
-                .level("ERROR")
-                .requestId(REQUEST_ID)
-                .occurredAt(LocalDateTime.ofInstant(OCCURRED_AT, ZoneId.systemDefault()))
-                .logKey(logKey)
-                .build();
-    }
-
     // 워커가 꺼낸 분석 1건(analysisId=1, eventId=11)과 그 저장소 checkout을 준비한다
     @SuppressWarnings("unchecked")
     private void givenClaimedAnalysis() {
@@ -249,16 +170,5 @@ class ErrorAnalysisExecutorTest {
     private HypothesisVerification verification(Verdict verdict) {
         return new HypothesisVerification(1, new Hypothesis("가설", "맞다면", "틀렸다면"),
                 new VerificationResult(verdict, "근거", "이유"));
-    }
-
-    private String logLine(String level, String logger, String message) {
-        return "{\"level\":\"" + level + "\",\"logger_name\":\"" + logger + "\",\"message\":\"" + message
-                + "\",\"requestId\":\"" + REQUEST_ID + "\"}";
-    }
-
-    private String load(String name) throws IOException {
-        try (InputStream in = getClass().getResourceAsStream("/stacktraces/" + name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 }

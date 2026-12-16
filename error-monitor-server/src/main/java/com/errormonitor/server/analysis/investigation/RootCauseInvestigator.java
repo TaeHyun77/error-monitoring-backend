@@ -1,6 +1,8 @@
 package com.errormonitor.server.analysis.investigation;
 
+import com.errormonitor.server.analysis.context.ErrorContext;
 import com.errormonitor.server.analysis.properties.AnalysisProperties;
+import com.errormonitor.server.analysis.usage.ClaudeUsageRecorder;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import lombok.Getter;

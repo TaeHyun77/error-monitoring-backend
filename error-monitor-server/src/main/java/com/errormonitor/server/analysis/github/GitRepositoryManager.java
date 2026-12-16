@@ -1,7 +1,7 @@
 package com.errormonitor.server.analysis.github;
 
-import com.errormonitor.server.analysis.CommandRunner;
-import com.errormonitor.server.analysis.CommandRunner.CommandResult;
+import com.errormonitor.server.analysis.command.CommandRunner;
+import com.errormonitor.server.analysis.command.CommandRunner.CommandResult;
 import com.errormonitor.server.analysis.properties.GitHubProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
