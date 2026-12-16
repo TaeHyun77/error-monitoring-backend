@@ -2,7 +2,7 @@ package com.errormonitor.server.analysis.dto;
 
 import com.errormonitor.server.analysis.AnalysisStatus;
 import com.errormonitor.server.analysis.ErrorAnalysis;
-import com.errormonitor.server.analysis.investigation.ClaudeCallUsage;
+import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

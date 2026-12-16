@@ -2,8 +2,8 @@ package com.errormonitor.server.analysis.dto;
 
 import com.errormonitor.server.analysis.AnalysisStatus;
 import com.errormonitor.server.analysis.ErrorAnalysis;
-import com.errormonitor.server.analysis.investigation.ClaudeCallUsage;
-import com.errormonitor.server.analysis.investigation.ClaudeUsageSummary;
+import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
+import com.errormonitor.server.analysis.usage.ClaudeUsageSummary;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;

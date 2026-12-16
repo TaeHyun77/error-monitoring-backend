@@ -1,12 +1,12 @@
 package com.errormonitor.server.notification;
 
-import com.errormonitor.server.analysis.investigation.ClaudeCallUsage;
-import com.errormonitor.server.analysis.investigation.ClaudeUsageSummary;
 import com.errormonitor.server.analysis.investigation.Hypothesis;
 import com.errormonitor.server.analysis.investigation.HypothesisVerification;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator.InvestigationResult;
 import com.errormonitor.server.analysis.investigation.Verdict;
 import com.errormonitor.server.analysis.investigation.VerificationResult;
+import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
+import com.errormonitor.server.analysis.usage.ClaudeUsageSummary;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.group.ErrorGroup;
 import org.junit.jupiter.api.Test;

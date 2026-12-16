@@ -1,8 +1,8 @@
 package com.errormonitor.server.notification;
 
 import com.errormonitor.server.analysis.AnalysisStatus;
-import com.errormonitor.server.analysis.investigation.ClaudeUsageSummary;
 import com.errormonitor.server.analysis.investigation.Verdict;
+import com.errormonitor.server.analysis.usage.ClaudeUsageSummary;
 import com.errormonitor.server.error.event.ErrorEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

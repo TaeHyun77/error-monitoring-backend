@@ -1,6 +1,6 @@
 package com.errormonitor.server.analysis.github;
 
-import com.errormonitor.server.analysis.CommandRunner;
+import com.errormonitor.server.analysis.command.CommandRunner;
 import com.errormonitor.server.analysis.properties.GitHubProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
