@@ -28,7 +28,8 @@ notification:
 
 claude:
   command: ${CLAUDE_COMMAND:claude}
-  model: ${CLAUDE_MODEL:claude-opus-5-5}
+  # 분석 한 건이 CLI를 5~16회 호출해 구독 한도를 빨리 쓰므로 Opus보다 가벼운 Sonnet을 기본으로 둔다 (effort는 코드에서 high로 고정)
+  model: ${CLAUDE_MODEL:claude-sonnet-5-5}
   timeout-seconds: 600
 
 github:

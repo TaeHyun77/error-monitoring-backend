@@ -2,6 +2,9 @@ package com.errormonitor.server.analysis.dto;
 
 import com.errormonitor.server.analysis.AnalysisStatus;
 import com.errormonitor.server.analysis.ErrorAnalysis;
+import com.errormonitor.server.analysis.investigation.ClaudeCallUsage;
+import com.errormonitor.server.analysis.investigation.ClaudeUsageSummary;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.AllArgsConstructor;
@@ -27,6 +30,9 @@ public class ErrorAnalysisResDto {
     private List<AnalysisSolutionDto> solutions;
     private Boolean causeConfirmed;
     private List<AnalysisHypothesisDto> hypotheses;
+    // Claude CLI 호출별 사용량과 합계. 사용량을 기록하기 전의 분석은 빈 목록
+    private List<ClaudeCallUsage> calls;
+    private ClaudeUsageSummary usage;
     private String errorMessage;
     private LocalDateTime completedAt;
     private LocalDateTime createdAt;
@@ -35,6 +41,7 @@ public class ErrorAnalysisResDto {
 
     public static ErrorAnalysisResDto from(ErrorAnalysis analysis) {
         List<AnalysisSolutionDto> solutions = parseSolutions(analysis);
+        List<ClaudeCallUsage> calls = parseCalls(analysis);
 
         return ErrorAnalysisResDto.builder()
                 .id(analysis.getId())
@@ -44,10 +51,26 @@ public class ErrorAnalysisResDto {
                 .solutions(solutions)
                 .causeConfirmed(analysis.getCauseConfirmed())
                 .hypotheses(parseHypotheses(analysis))
+                .calls(calls)
+                .usage(ClaudeUsageSummary.of(calls))
                 .errorMessage(analysis.getErrorMessage())
                 .completedAt(analysis.getCompletedAt())
                 .createdAt(analysis.getCreatedAt())
                 .build();
+    }
+
+    private static List<ClaudeCallUsage> parseCalls(ErrorAnalysis analysis) {
+        String rawCalls = analysis.getCallUsages();
+        if (rawCalls == null || rawCalls.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        try {
+            return mapper.readValue(rawCalls, new TypeReference<List<ClaudeCallUsage>>() {});
+        } catch (JsonProcessingException e) {
+            log.warn("Claude 호출 사용량 파싱 실패. analysisId={}", analysis.getId(), e);
+            return Collections.emptyList();
+        }
     }
 
     private static List<AnalysisHypothesisDto> parseHypotheses(ErrorAnalysis analysis) {

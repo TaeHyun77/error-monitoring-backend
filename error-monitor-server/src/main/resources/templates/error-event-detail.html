@@ -152,6 +152,62 @@
             </div>
             <p class="text-sm text-gray-500" th:text="${analysis.errorMessage}">Error message</p>
         </div>
+
+        <!-- Claude 호출별 사용량 (완료·실패 공통, 사용량 기록 전의 분석은 표시하지 않음) -->
+        <div th:if="${analysis != null && !#lists.isEmpty(analysis.calls)}" class="mt-6 pt-4 border-t border-gray-100">
+            <h3 class="text-sm font-semibold text-gray-700">Claude 호출별 사용량</h3>
+            <p class="text-xs text-gray-400 mt-0.5 mb-3">입력 토큰은 캐시 읽기·쓰기를 포함합니다. 비용은 API 정가로 환산한 값이라 구독 요금제의 실제 청구액이 아닙니다.</p>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-xs">
+                    <thead>
+                    <tr class="text-gray-500 border-b border-gray-200">
+                        <th class="text-left font-medium py-1.5 pr-4">라운드</th>
+                        <th class="text-left font-medium py-1.5 pr-4">단계</th>
+                        <th class="text-left font-medium py-1.5 pr-4">결과</th>
+                        <th class="text-right font-medium py-1.5 pr-4">입력 토큰</th>
+                        <th class="text-right font-medium py-1.5 pr-4">캐시 읽기</th>
+                        <th class="text-right font-medium py-1.5 pr-4">출력 토큰</th>
+                        <th class="text-right font-medium py-1.5 pr-4">비용 (USD)</th>
+                        <th class="text-right font-medium py-1.5">시간</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="call : ${analysis.calls}" class="border-b border-gray-100 text-gray-700">
+                        <td class="py-1.5 pr-4" th:text="${call.round}">1</td>
+                        <td class="py-1.5 pr-4" th:text="${call.step}">가설 검증</td>
+                        <td class="py-1.5 pr-4"
+                            th:text="${call.succeeded} ? '성공' : (${call.usageKnown} ? '오류 응답' : '응답 없음')">성공</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${call.usageKnown} ? ${#numbers.formatInteger(call.totalInputTokens(), 1, 'COMMA')} : '-'">38,028</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${call.usageKnown} ? ${#numbers.formatInteger(call.cacheReadInputTokens, 1, 'COMMA')} : '-'">30,000</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${call.usageKnown} ? ${#numbers.formatInteger(call.outputTokens, 1, 'COMMA')} : '-'">2,335</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${call.usageKnown} ? ${'$' + #numbers.formatDecimal(call.costUsd, 1, 'COMMA', 3, 'POINT')} : '-'">$0.123</td>
+                        <td class="py-1.5 text-right font-mono"
+                            th:text="${#numbers.formatDecimal(call.durationMs / 1000.0, 1, 'COMMA', 1, 'POINT') + '초'}">17.0초</td>
+                    </tr>
+                    </tbody>
+                    <tfoot>
+                    <tr class="font-semibold text-gray-900">
+                        <td class="py-1.5 pr-4" colspan="3" th:text="${'합계 ' + analysis.usage.callCount + '회'}">합계 7회</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${#numbers.formatInteger(analysis.usage.inputTokens, 1, 'COMMA')}">290,000</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${#numbers.formatInteger(analysis.usage.cacheReadInputTokens, 1, 'COMMA')}">250,000</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${#numbers.formatInteger(analysis.usage.outputTokens, 1, 'COMMA')}">19,000</td>
+                        <td class="py-1.5 pr-4 text-right font-mono"
+                            th:text="${'$' + #numbers.formatDecimal(analysis.usage.costUsd, 1, 'COMMA', 3, 'POINT')}">$1.234</td>
+                        <td class="py-1.5"></td>
+                    </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <p th:if="${analysis.usage.unknownCallCount > 0}" class="text-xs text-gray-400 mt-2"
+               th:text="${'응답 없이 끝난 호출 ' + analysis.usage.unknownCallCount + '회는 사용량을 알 수 없어 합계에서 빠졌습니다.'}">응답 없음 안내</p>
+        </div>
     </div>
 
     <!-- HTTP 요청 정보 -->

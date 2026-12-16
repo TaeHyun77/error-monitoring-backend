@@ -71,22 +71,23 @@ public class ErrorAnalysisService {
 
     @Transactional
     public void complete(Long analysisId, String rootCause, String solutions, boolean causeConfirmed,
-                         String hypotheses) {
+                         String hypotheses, String callUsages) {
         analysisRepository.findById(analysisId).orElseThrow()
-                .completeAnalysis(rootCause, solutions, causeConfirmed, hypotheses);
+                .completeAnalysis(rootCause, solutions, causeConfirmed, hypotheses, callUsages);
     }
 
     // 실패 기록 중에 다시 예외가 나면 원래 실패 원인이 가려지므로, 분석이 그 사이 지워졌으면 조용히 넘어감
     @Transactional
-    public void fail(Long analysisId, String reason) {
-        analysisRepository.findById(analysisId).ifPresent(analysis -> analysis.failAnalysis(reason));
+    public void fail(Long analysisId, String reason, String callUsages) {
+        analysisRepository.findById(analysisId).ifPresent(analysis -> analysis.failAnalysis(reason, callUsages));
     }
 
     // 분석 중 서버가 내려가 IN_PROGRESS로 남은 건은 재요청이 막히므로 실패로 정리
+    // 호출 사용량은 메모리에만 있었으므로 함께 사라져 남기지 않음
     @Transactional
     public void failInterrupted() {
         analysisRepository.findByStatus(AnalysisStatus.IN_PROGRESS)
-                .forEach(analysis -> analysis.failAnalysis("서버 재시작으로 분석이 중단되었습니다."));
+                .forEach(analysis -> analysis.failAnalysis("서버 재시작으로 분석이 중단되었습니다.", null));
     }
 
     @Getter

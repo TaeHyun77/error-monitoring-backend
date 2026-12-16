@@ -48,13 +48,14 @@ public class RootCauseInvestigator {
         verificationPool.shutdownNow();
     }
 
-    public InvestigationResult investigate(Path repoDir, ErrorContext context) {
+    // 실패로 끝나도 호출 사용량이 남도록, 사용량은 반환값이 아닌 usage에 호출마다 기록됨
+    public InvestigationResult investigate(Path repoDir, ErrorContext context, ClaudeUsageRecorder usage) {
         List<HypothesisVerification> results = new ArrayList<>();
         List<RootCauseReview> reviews = new ArrayList<>();
         for (int round = 1; round <= MAX_ROUNDS; round++) {
             List<Hypothesis> hypotheses = claudeCliClient.generateHypotheses(
-                    repoDir, context, List.copyOf(results), List.copyOf(reviews));
-            List<HypothesisVerification> roundResults = verifyAll(repoDir, context, round, hypotheses);
+                    repoDir, context, round, List.copyOf(results), List.copyOf(reviews), usage);
+            List<HypothesisVerification> roundResults = verifyAll(repoDir, context, round, hypotheses, usage);
             results.addAll(roundResults);
             log.info("[가설 검증] {}라운드 판정 - {}", round, roundResults.stream()
                     .map(verification -> verification.getResult().getVerdict().getLabel())
@@ -64,24 +65,34 @@ public class RootCauseInvestigator {
                 continue;
             }
 
-            RootCauseReview review = claudeCliClient.reviewRootCause(repoDir, context, round, roundResults);
+            RootCauseReview review = claudeCliClient.reviewRootCause(repoDir, context, round, roundResults, usage);
             reviews.add(review);
             log.info("[가설 검증] {}라운드 심층 분석 - {}", round, review.isConsistent() ? "일치" : "부적합");
             if (review.isConsistent()) {
-                JsonNode output = claudeCliClient.writeSolution(repoDir, context, review, results);
+                JsonNode output = claudeCliClient.writeSolution(repoDir, context, review, results, usage);
+                JsonNode solutions = output.path("solutions");
                 return new InvestigationResult(true, output.path("rootCause").asText(),
-                        output.path("solutions").toString(), results, reviews);
+                        solutions.toString(), recommendedTitle(solutions), results, reviews);
             }
         }
-        return new InvestigationResult(false, undeterminedSummary(results, reviews), "[]", results, reviews);
+        return new InvestigationResult(false, undeterminedSummary(results, reviews), "[]", null, results, reviews);
+    }
+
+    private String recommendedTitle(JsonNode solutions) {
+        for (JsonNode solution : solutions) {
+            if (solution.path("recommended").asBoolean()) {
+                return solution.path("title").asText();
+            }
+        }
+        return null;
     }
 
     // 검증자 하나의 실패(시간 초과 등)는 그 가설만 확인 불가로 두고, 모두 실패하면 판단 근거가 없어 분석을 실패시킴
     private List<HypothesisVerification> verifyAll(Path repoDir, ErrorContext context, int round,
-                                                   List<Hypothesis> hypotheses) {
+                                                   List<Hypothesis> hypotheses, ClaudeUsageRecorder usage) {
         List<Future<VerificationResult>> futures = hypotheses.stream()
                 .map(hypothesis -> verificationPool.submit(
-                        () -> claudeCliClient.verifyHypothesis(repoDir, context, hypothesis)))
+                        () -> claudeCliClient.verifyHypothesis(repoDir, context, round, hypothesis, usage)))
                 .toList();
 
         List<HypothesisVerification> results = new ArrayList<>();
@@ -124,13 +135,15 @@ public class RootCauseInvestigator {
         return sb.toString();
     }
 
-    // causeConfirmed가 false면 solutions는 빈 배열이다
+    // causeConfirmed가 false면 solutions는 빈 배열이고 recommendedSolution은 null이다
     @Getter
     @RequiredArgsConstructor
     public static class InvestigationResult {
         private final boolean causeConfirmed;
         private final String rootCause;
         private final String solutions;
+        // 결과 알림에 넣는 추천 해결책 제목
+        private final String recommendedSolution;
         private final List<HypothesisVerification> verifications;
         private final List<RootCauseReview> reviews;
     }

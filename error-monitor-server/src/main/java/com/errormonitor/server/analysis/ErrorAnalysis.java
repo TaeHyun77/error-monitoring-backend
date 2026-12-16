@@ -54,6 +54,10 @@ public class ErrorAnalysis extends BaseTime {
     @Column(columnDefinition = "TEXT")
     private String hypotheses;
 
+    // Claude CLI 호출별 사용량(ClaudeCallUsage 목록)의 JSON
+    @Column(columnDefinition = "TEXT")
+    private String callUsages;
+
     private LocalDateTime completedAt;
 
     @Builder
@@ -62,18 +66,22 @@ public class ErrorAnalysis extends BaseTime {
         this.status = AnalysisStatus.PENDING;
     }
 
-    public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses) {
+    public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses,
+                                 String callUsages) {
         this.status = AnalysisStatus.COMPLETED;
         this.rootCause = rootCause;
         this.solutions = solutions;
         this.causeConfirmed = causeConfirmed;
         this.hypotheses = hypotheses;
+        this.callUsages = callUsages;
         this.completedAt = LocalDateTime.now();
     }
 
-    public void failAnalysis(String errorMessage) {
+    // 실패한 분석도 그때까지 쓴 사용량을 남김
+    public void failAnalysis(String errorMessage, String callUsages) {
         this.status = AnalysisStatus.FAILED;
         this.errorMessage = errorMessage;
+        this.callUsages = callUsages;
         this.completedAt = LocalDateTime.now();
     }
 }

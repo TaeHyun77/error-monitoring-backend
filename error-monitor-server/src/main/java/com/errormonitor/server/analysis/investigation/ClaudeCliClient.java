@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,17 +52,19 @@ public class ClaudeCliClient {
     }
 
     // 이전 라운드의 판정과 심층 분석 결과를 함께 넘겨, 원인으로 확정되지 않은 가설을 다시 내지 않게 한다
-    public List<Hypothesis> generateHypotheses(Path repoDir, ErrorContext context,
+    public List<Hypothesis> generateHypotheses(Path repoDir, ErrorContext context, int round,
                                                List<HypothesisVerification> previousRounds,
-                                               List<RootCauseReview> previousReviews) {
-        JsonNode output = call(generationStep, repoDir,
-                buildGenerationMessage(context, previousRounds, previousReviews));
+                                               List<RootCauseReview> previousReviews,
+                                               ClaudeUsageRecorder usage) {
+        JsonNode output = call(generationStep, round, repoDir,
+                buildGenerationMessage(context, previousRounds, previousReviews), usage);
         return objectMapper.convertValue(output.path("hypotheses"), new TypeReference<List<Hypothesis>>() {
         });
     }
 
-    public VerificationResult verifyHypothesis(Path repoDir, ErrorContext context, Hypothesis hypothesis) {
-        JsonNode output = call(verificationStep, repoDir, buildVerificationMessage(context, hypothesis));
+    public VerificationResult verifyHypothesis(Path repoDir, ErrorContext context, int round, Hypothesis hypothesis,
+                                               ClaudeUsageRecorder usage) {
+        JsonNode output = call(verificationStep, round, repoDir, buildVerificationMessage(context, hypothesis), usage);
         return new VerificationResult(
                 Verdict.valueOf(output.path("verdict").asText()),
                 output.path("evidence").asText(),
@@ -71,11 +74,11 @@ public class ClaudeCliClient {
 
     // roundResults에 확인된 가설이 하나 이상 있을 때만 호출
     public RootCauseReview reviewRootCause(Path repoDir, ErrorContext context, int round,
-                                           List<HypothesisVerification> roundResults) {
+                                           List<HypothesisVerification> roundResults, ClaudeUsageRecorder usage) {
         List<HypothesisVerification> confirmed = roundResults.stream()
                 .filter(HypothesisVerification::isConfirmed)
                 .toList();
-        JsonNode output = call(reviewStep, repoDir, buildReviewMessage(context, roundResults, confirmed));
+        JsonNode output = call(reviewStep, round, repoDir, buildReviewMessage(context, roundResults, confirmed), usage);
 
         int selected = output.path("selectedHypothesis").asInt();
         if (selected < 1 || selected > confirmed.size()) {
@@ -90,19 +93,31 @@ public class ClaudeCliClient {
 
     // 심층 분석이 일치 판정을 낸 원인으로만 해결책을 작성
     public JsonNode writeSolution(Path repoDir, ErrorContext context, RootCauseReview confirmedCause,
-                                  List<HypothesisVerification> results) {
-        return call(solutionStep, repoDir, buildSolutionMessage(context, confirmedCause, results));
+                                  List<HypothesisVerification> results, ClaudeUsageRecorder usage) {
+        return call(solutionStep, confirmedCause.getRound(), repoDir,
+                buildSolutionMessage(context, confirmedCause, results), usage);
     }
 
-    private JsonNode call(Step step, Path repoDir, String userMessage) {
-        CommandResult result = commandRunner.run(
-                buildCommand(step),
-                repoDir,
-                Map.of(),
-                userMessage,
-                Duration.ofSeconds(properties.getTimeoutSeconds())
-        );
-        return parseStructuredOutput(step, result);
+    // 실패한 호출도 한도를 쓰므로 성공 여부와 관계없이 호출마다 한 번 기록
+    private JsonNode call(Step step, int round, Path repoDir, String userMessage, ClaudeUsageRecorder usage) {
+        long startedAt = System.nanoTime();
+        JsonNode output = null;
+        boolean succeeded = false;
+        try {
+            CommandResult result = commandRunner.run(
+                    buildCommand(step),
+                    repoDir,
+                    Map.of(),
+                    userMessage,
+                    Duration.ofSeconds(properties.getTimeoutSeconds())
+            );
+            output = readOutput(result);
+            JsonNode structured = structuredOutput(step, output);
+            succeeded = true;
+            return structured;
+        } finally {
+            recordUsage(step, round, output, succeeded, Duration.ofNanos(System.nanoTime() - startedAt), usage);
+        }
     }
 
     private List<String> buildCommand(Step step) {
@@ -125,19 +140,20 @@ public class ClaudeCliClient {
         );
     }
 
-    private JsonNode parseStructuredOutput(Step step, CommandResult result) {
+    private JsonNode readOutput(CommandResult result) {
         if (result.getStdout().isBlank()) {
             throw new IllegalStateException(
                     "Claude CLI 실행 실패 (exit " + result.getExitCode() + "): " + abbreviate(result.getStderr().trim()));
         }
 
-        JsonNode output;
         try {
-            output = objectMapper.readTree(result.getStdout());
+            return objectMapper.readTree(result.getStdout());
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Claude CLI 출력을 JSON으로 파싱할 수 없습니다: " + abbreviate(result.getStdout()), e);
         }
+    }
 
+    private JsonNode structuredOutput(Step step, JsonNode output) {
         String subtype = output.path("subtype").asText();
         if (output.path("is_error").asBoolean() || !"success".equals(subtype)) {
             throw new IllegalStateException(
@@ -149,14 +165,48 @@ public class ClaudeCliClient {
         if (!structured.isObject()) {
             throw new IllegalStateException("Claude " + step.getName() + " 응답에 structured_output이 없습니다.");
         }
-
-        log.info("[Claude] {} 응답 수신 - sessionId: {}, turns: {}, durationMs: {}, permissionDenials: {}",
-                step.getName(),
-                output.path("session_id").asText(),
-                output.path("num_turns").asInt(),
-                output.path("duration_ms").asLong(),
-                output.path("permission_denials").size());
         return structured;
+    }
+
+    // 토큰은 모델별 누적값인 modelUsage를 합산 (최상위 usage는 마지막 턴의 값만 담길 수 있음)
+    // output이 null이면 결과 JSON을 받지 못한 호출이라 사용량을 알 수 없음
+    private void recordUsage(Step step, int round, JsonNode output, boolean succeeded, Duration elapsed,
+                             ClaudeUsageRecorder usage) {
+        JsonNode modelUsage = output != null ? output.path("modelUsage") : MissingNode.getInstance();
+        ClaudeCallUsage call = ClaudeCallUsage.builder()
+                .step(step.getName())
+                .round(round)
+                .model(properties.getModel())
+                .succeeded(succeeded)
+                .usageKnown(modelUsage.isObject() && !modelUsage.isEmpty())
+                .inputTokens(sumModelUsage(modelUsage, "inputTokens"))
+                .cacheReadInputTokens(sumModelUsage(modelUsage, "cacheReadInputTokens"))
+                .cacheCreationInputTokens(sumModelUsage(modelUsage, "cacheCreationInputTokens"))
+                .outputTokens(sumModelUsage(modelUsage, "outputTokens"))
+                .costUsd(output != null ? output.path("total_cost_usd").asDouble() : 0)
+                .durationMs(elapsed.toMillis())
+                .turns(output != null ? output.path("num_turns").asInt() : 0)
+                .build();
+        usage.record(call);
+
+        log.info("[Claude] {} {} - analysisId: {}, round: {}, inputTokens: {}, cacheReadTokens: {}, "
+                        + "cacheCreationTokens: {}, outputTokens: {}, costUsd: {}, durationMs: {}, turns: {}, "
+                        + "sessionId: {}, permissionDenials: {}",
+                step.getName(), succeeded ? "완료" : (output != null ? "오류 응답" : "응답 없음"),
+                usage.getAnalysisId(), round,
+                call.getInputTokens(), call.getCacheReadInputTokens(), call.getCacheCreationInputTokens(),
+                call.getOutputTokens(), call.getCostUsd(), call.getDurationMs(), call.getTurns(),
+                output != null ? output.path("session_id").asText() : null,
+                output != null ? output.path("permission_denials").size() : 0);
+    }
+
+    // 보조 모델을 함께 쓰면 모델별로 나뉘어 오므로 모두 더함
+    private long sumModelUsage(JsonNode modelUsage, String field) {
+        long sum = 0;
+        for (JsonNode perModel : modelUsage) {
+            sum += perModel.path(field).asLong();
+        }
+        return sum;
     }
 
     String buildGenerationMessage(ErrorContext context, List<HypothesisVerification> previousRounds,

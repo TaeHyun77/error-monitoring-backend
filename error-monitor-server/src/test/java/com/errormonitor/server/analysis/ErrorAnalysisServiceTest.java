@@ -55,7 +55,7 @@ class ErrorAnalysisServiceTest {
     void 실패를_기록할_분석이_지워졌으면_예외_없이_넘어간다() {
         when(analysisRepository.findById(1L)).thenReturn(Optional.empty());
 
-        service.fail(1L, "분석 중 오류 발생");
+        service.fail(1L, "분석 중 오류 발생", null);
 
         verify(analysisRepository).findById(1L);
     }
