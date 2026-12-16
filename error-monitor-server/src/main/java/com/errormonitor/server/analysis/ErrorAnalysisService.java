@@ -6,14 +6,15 @@ import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.event.repository.ErrorEventRepository;
 import com.errormonitor.server.exception.ErrorCode;
 import com.errormonitor.server.exception.MonitorException;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
-// 분석을 PENDING으로 예약만 하고, 실행은 ErrorAnalysisExecutor가 맡는다
 @RequiredArgsConstructor
 @Service
 public class ErrorAnalysisService {
@@ -53,5 +54,45 @@ public class ErrorAnalysisService {
         return analysisRepository.findByErrorEventId(eventId)
                 .map(ErrorAnalysisResDto::from)
                 .orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<AnalysisTarget> findOldestPending() {
+        return analysisRepository.findFirstByStatusOrderByIdAsc(AnalysisStatus.PENDING)
+                .map(analysis -> new AnalysisTarget(analysis.getId(), analysis.getErrorEvent().getId()));
+    }
+
+    // PENDING일 때만 IN_PROGRESS로 바꿈
+    @Transactional
+    public boolean claim(Long analysisId) {
+        return analysisRepository.updateStatusIf(analysisId, AnalysisStatus.PENDING,
+                AnalysisStatus.IN_PROGRESS, LocalDateTime.now()) == 1;
+    }
+
+    @Transactional
+    public void complete(Long analysisId, String rootCause, String solutions, boolean causeConfirmed,
+                         String hypotheses) {
+        analysisRepository.findById(analysisId).orElseThrow()
+                .completeAnalysis(rootCause, solutions, causeConfirmed, hypotheses);
+    }
+
+    // 실패 기록 중에 다시 예외가 나면 원래 실패 원인이 가려지므로, 분석이 그 사이 지워졌으면 조용히 넘어감
+    @Transactional
+    public void fail(Long analysisId, String reason) {
+        analysisRepository.findById(analysisId).ifPresent(analysis -> analysis.failAnalysis(reason));
+    }
+
+    // 분석 중 서버가 내려가 IN_PROGRESS로 남은 건은 재요청이 막히므로 실패로 정리
+    @Transactional
+    public void failInterrupted() {
+        analysisRepository.findByStatus(AnalysisStatus.IN_PROGRESS)
+                .forEach(analysis -> analysis.failAnalysis("서버 재시작으로 분석이 중단되었습니다."));
+    }
+
+    @Getter
+    @RequiredArgsConstructor
+    public static class AnalysisTarget {
+        private final Long analysisId;
+        private final Long eventId;
     }
 }

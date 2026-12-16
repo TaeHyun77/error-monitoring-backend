@@ -1,9 +1,10 @@
 package com.errormonitor.server.analysis;
 
+import com.errormonitor.server.analysis.ErrorAnalysisService.AnalysisTarget;
 import com.errormonitor.server.analysis.github.GitRepositoryManager;
 import com.errormonitor.server.analysis.investigation.ErrorContext;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator;
-import com.errormonitor.server.analysis.repository.ErrorAnalysisRepository;
+import com.errormonitor.server.analysis.properties.AnalysisProperties;
 import com.errormonitor.server.error.event.ErrorEvent;
 import com.errormonitor.server.error.event.repository.ErrorEventRepository;
 import com.errormonitor.server.loki.LokiClient;
@@ -12,7 +13,6 @@ import com.errormonitor.server.project.ProjectProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,13 +21,16 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,13 +41,36 @@ class ErrorAnalysisExecutorTest {
     private static final String REQUEST_ID = "982eb329-5906-4f39-9f51-81c9976c6d8b";
 
     private final LokiClient lokiClient = mock(LokiClient.class);
+    private final ErrorAnalysisService analysisService = mock(ErrorAnalysisService.class);
     private ErrorAnalysisExecutor executor;
 
     @BeforeEach
     void setUp() {
-        executor = new ErrorAnalysisExecutor(mock(ErrorAnalysisRepository.class), mock(ErrorEventRepository.class),
+        executor = new ErrorAnalysisExecutor(analysisService, mock(ErrorEventRepository.class),
                 mock(RootCauseInvestigator.class), mock(GitRepositoryManager.class),
-                lokiClient, new ObjectMapper(), mock(TransactionTemplate.class), new ProjectProperties());
+                lokiClient, new ObjectMapper(), new ProjectProperties(), new AnalysisProperties());
+    }
+
+    // 두 워커가 같은 PENDING을 보고 동시에 꺼내려 하면 claim에서 한쪽만 true를 받는다. 진 쪽은 다음 PENDING을 꺼낸다
+    @Test
+    void 다른_워커가_먼저_가져간_건은_건너뛰고_다음_PENDING을_꺼낸다() {
+        AnalysisTarget taken = new AnalysisTarget(1L, 11L);
+        AnalysisTarget next = new AnalysisTarget(2L, 12L);
+        when(analysisService.findOldestPending()).thenReturn(Optional.of(taken), Optional.of(next));
+        when(analysisService.claim(1L)).thenReturn(false);
+        when(analysisService.claim(2L)).thenReturn(true);
+
+        Optional<AnalysisTarget> claimed = executor.claimNext();
+
+        assertThat(claimed).containsSame(next);
+    }
+
+    @Test
+    void PENDING이_없으면_아무것도_꺼내지_않는다() {
+        when(analysisService.findOldestPending()).thenReturn(Optional.empty());
+
+        assertThat(executor.claimNext()).isEmpty();
+        verify(analysisService, never()).claim(any());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.errormonitor.server.analysis.investigation;
 
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator.InvestigationResult;
+import com.errormonitor.server.analysis.properties.AnalysisProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +31,8 @@ class RootCauseInvestigatorTest {
     private static final Hypothesis SECOND = hypothesis("가설2");
 
     private final ClaudeCliClient claudeCliClient = mock(ClaudeCliClient.class);
-    private final RootCauseInvestigator investigator = new RootCauseInvestigator(claudeCliClient);
+    private final RootCauseInvestigator investigator =
+            new RootCauseInvestigator(claudeCliClient, new AnalysisProperties());
 
     @AfterEach
     void tearDown() {

@@ -1,5 +1,6 @@
 package com.errormonitor.server.analysis.investigation;
 
+import com.errormonitor.server.analysis.properties.AnalysisProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.annotation.PreDestroy;
 import lombok.Getter;
@@ -18,29 +19,27 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
- * 원인을 한 번에 추론하지 않고, 가설을 세운 뒤 가설마다 별도 검증자가 독립적으로 확인하거나 반증하게 한다.
+ * 원인을 한 번에 추론하지 않고, 가설을 세운 뒤 가설마다 별도 검증자가 독립적으로 확인하거나 반증하게 함
  * - 한 라운드: 가설 2~3개 생성 → 가설별 검증을 병렬 실행 → 확인됨 / 반증됨 / 확인 불가
- * - 확인된 가설이 있으면 루트 분석가가 하나를 골라 심층 분석한다. 가설과 일치하면 원인을 확정하고 해결책을 작성한다
- * - 확인된 가설이 없거나 심층 분석이 부적합 판정을 내면, 판정과 근거를 넘겨 가설을 다시 세운다
- * - MAX_ROUNDS 안에 확정하지 못하면 원인 미확정으로 끝낸다
- * 검증자는 가설 하나만 보므로 증상 전체를 설명하는지는 심층 분석에서 다시 확인한다.
- * 하나의 에이전트가 처음 세운 가설에 머물러 틀린 원인을 확정하는 문제를 막기 위한 구조다.
+ * - 확인된 가설이 있으면 루트 분석가가 하나를 골라 심층 분석함. 가설과 일치하면 원인을 확정하고 해결책을 작성
+ * - 확인된 가설이 없거나 심층 분석이 부적합 판정을 내면, 판정과 근거를 넘겨 가설을 다시 세움
+ * - MAX_ROUNDS 안에 확정하지 못하면 원인 미확정으로 끝냄
+ * 검증자는 가설 하나만 보므로 증상 전체를 설명하는지는 심층 분석에서 다시 확인
+ * 하나의 에이전트가 처음 세운 가설에 머물러 틀린 원인을 확정하는 문제를 막기 위한 구조
  */
 @Slf4j
 @Component
 public class RootCauseInvestigator {
-    // 첫 라운드와 재생성 2회. 같은 모델은 비슷한 가설을 반복하기 쉬워, 늘리기 전에 효과를 측정한다
     private static final int MAX_ROUNDS = 3;
-    // 가설 생성 스키마의 maxItems와 같게 두어 한 라운드의 검증을 모두 동시에 실행한다
     private static final int MAX_HYPOTHESES = 3;
 
     private final ClaudeCliClient claudeCliClient;
     private final ExecutorService verificationPool;
 
-    public RootCauseInvestigator(ClaudeCliClient claudeCliClient) {
+    public RootCauseInvestigator(ClaudeCliClient claudeCliClient, AnalysisProperties analysisProperties) {
         this.claudeCliClient = claudeCliClient;
         AtomicInteger threadNumber = new AtomicInteger();
-        this.verificationPool = Executors.newFixedThreadPool(MAX_HYPOTHESES,
+        this.verificationPool = Executors.newFixedThreadPool(MAX_HYPOTHESES * analysisProperties.getWorkerCount(),
                 task -> new Thread(task, "hypothesis-verifier-" + threadNumber.incrementAndGet()));
     }
 
@@ -77,7 +76,7 @@ public class RootCauseInvestigator {
         return new InvestigationResult(false, undeterminedSummary(results, reviews), "[]", results, reviews);
     }
 
-    // 검증자 하나의 실패(시간 초과 등)는 그 가설만 확인 불가로 두고, 모두 실패하면 판단 근거가 없어 분석을 실패시킨다
+    // 검증자 하나의 실패(시간 초과 등)는 그 가설만 확인 불가로 두고, 모두 실패하면 판단 근거가 없어 분석을 실패시킴
     private List<HypothesisVerification> verifyAll(Path repoDir, ErrorContext context, int round,
                                                    List<Hypothesis> hypotheses) {
         List<Future<VerificationResult>> futures = hypotheses.stream()

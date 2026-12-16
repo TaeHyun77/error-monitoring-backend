@@ -47,10 +47,10 @@ public class ErrorAnalysis extends BaseTime {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
-    // 가설 검증으로 원인이 확인됐는지. false면 원인 미확정이라 solutions가 비어 있다. 가설 검증 도입 전 분석은 null
+    // 가설 검증으로 원인이 확인 여부
     private Boolean causeConfirmed;
 
-    // 라운드별 가설과 판정 (AnalysisHypothesisDto 목록의 JSON)
+    // 라운드별 가설과 판정
     @Column(columnDefinition = "TEXT")
     private String hypotheses;
 
@@ -60,10 +60,6 @@ public class ErrorAnalysis extends BaseTime {
     public ErrorAnalysis(ErrorEvent errorEvent) {
         this.errorEvent = errorEvent;
         this.status = AnalysisStatus.PENDING;
-    }
-
-    public void startAnalysis() {
-        this.status = AnalysisStatus.IN_PROGRESS;
     }
 
     public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses) {

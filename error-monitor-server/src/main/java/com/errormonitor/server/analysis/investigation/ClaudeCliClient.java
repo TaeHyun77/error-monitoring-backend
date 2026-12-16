@@ -20,7 +20,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
-// 분석 단계(가설 생성, 가설 검증, 루트 심층 분석, 최종 분석)마다 전용 프롬프트와 출력 스키마로 claude -p를 한 번씩 실행한다
+// 분석 단계(가설 생성, 가설 검증, 루트 심층 분석, 최종 분석)마다 전용 프롬프트와 출력 스키마로 claude -p를 한 번씩 실행
 @Slf4j
 @Component
 public class ClaudeCliClient {
@@ -69,7 +69,7 @@ public class ClaudeCliClient {
         );
     }
 
-    // roundResults에 확인된 가설이 하나 이상 있을 때만 호출한다
+    // roundResults에 확인된 가설이 하나 이상 있을 때만 호출
     public RootCauseReview reviewRootCause(Path repoDir, ErrorContext context, int round,
                                            List<HypothesisVerification> roundResults) {
         List<HypothesisVerification> confirmed = roundResults.stream()
@@ -88,7 +88,7 @@ public class ClaudeCliClient {
                 output.path("mismatchReason").asText());
     }
 
-    // 심층 분석이 일치 판정을 낸 원인으로만 해결책을 작성한다
+    // 심층 분석이 일치 판정을 낸 원인으로만 해결책을 작성
     public JsonNode writeSolution(Path repoDir, ErrorContext context, RootCauseReview confirmedCause,
                                   List<HypothesisVerification> results) {
         return call(solutionStep, repoDir, buildSolutionMessage(context, confirmedCause, results));
@@ -230,7 +230,7 @@ public class ClaudeCliClient {
         return sb.toString();
     }
 
-    // 모든 단계가 같은 입력을 보도록 에러 정보, 스택, 같은 요청의 로그, 저장소 안내를 한곳에서 만든다
+    // 모든 단계가 같은 입력을 보도록 에러 정보, 스택, 같은 요청의 로그, 저장소 안내를 한곳에서 만듦
     void appendErrorContext(StringBuilder sb, ErrorContext context) {
         sb.append("## 에러 정보\n");
         appendItem(sb, "서비스", context.getService());
