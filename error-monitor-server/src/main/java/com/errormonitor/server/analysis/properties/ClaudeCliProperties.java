@@ -11,6 +11,6 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "claude")
 public class ClaudeCliProperties {
     private String command = "claude";
-    private String model = "claude-opus-5-5";
-    private int timeoutSeconds = 600; // 분석 한 건의 최대 실행 시간 (초)
+    private String model = "claude-sonnet-5-5";
+    private int timeoutSeconds = 600; // CLI 호출 한 번의 최대 실행 시간 (초)
 }

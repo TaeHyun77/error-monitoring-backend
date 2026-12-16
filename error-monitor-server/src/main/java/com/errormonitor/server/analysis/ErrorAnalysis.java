@@ -47,12 +47,16 @@ public class ErrorAnalysis extends BaseTime {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
-    // 가설 검증으로 원인이 확인됐는지. false면 원인 미확정이라 solutions가 비어 있다. 가설 검증 도입 전 분석은 null
+    // 가설 검증으로 원인이 확인 여부
     private Boolean causeConfirmed;
 
-    // 라운드별 가설과 판정 (AnalysisHypothesisDto 목록의 JSON)
+    // 라운드별 가설과 판정
     @Column(columnDefinition = "TEXT")
     private String hypotheses;
+
+    // Claude CLI 호출별 사용량(ClaudeCallUsage 목록)의 JSON
+    @Column(columnDefinition = "TEXT")
+    private String callUsages;
 
     private LocalDateTime completedAt;
 
@@ -62,22 +66,22 @@ public class ErrorAnalysis extends BaseTime {
         this.status = AnalysisStatus.PENDING;
     }
 
-    public void startAnalysis() {
-        this.status = AnalysisStatus.IN_PROGRESS;
-    }
-
-    public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses) {
+    public void completeAnalysis(String rootCause, String solutions, boolean causeConfirmed, String hypotheses,
+                                 String callUsages) {
         this.status = AnalysisStatus.COMPLETED;
         this.rootCause = rootCause;
         this.solutions = solutions;
         this.causeConfirmed = causeConfirmed;
         this.hypotheses = hypotheses;
+        this.callUsages = callUsages;
         this.completedAt = LocalDateTime.now();
     }
 
-    public void failAnalysis(String errorMessage) {
+    // 실패한 분석도 그때까지 쓴 사용량을 남김
+    public void failAnalysis(String errorMessage, String callUsages) {
         this.status = AnalysisStatus.FAILED;
         this.errorMessage = errorMessage;
+        this.callUsages = callUsages;
         this.completedAt = LocalDateTime.now();
     }
 }
