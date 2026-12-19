@@ -16,7 +16,7 @@ spring:
 
 # AI 분석 워커 (Spring 스케줄러와 별도 스레드라 Loki 수집을 막지 않음)
 analysis:
-  # 동시에 실행할 분석 수. 분석 한 건이 Claude CLI를 최대 3개 동시에 띄우므로 사용량 한도와 메모리를 보고 늘린다
+  # 동시에 실행할 분석 수. 분석 한 건이 Claude CLI를 한 개 띄우므로 사용량 한도와 메모리를 보고 늘린다
   worker-count: ${ANALYSIS_WORKER_COUNT:2}
   # 할 일이 없는 워커가 대기 중인 분석을 다시 확인하는 간격
   poll-interval: ${ANALYSIS_POLL_INTERVAL:PT5S}

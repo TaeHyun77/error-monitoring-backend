@@ -48,10 +48,10 @@ class DashboardControllerTest {
     @Test
     void 분석_상세에_Claude_호출별_사용량과_합계를_표시한다() throws Exception {
         List<ClaudeCallUsage> calls = List.of(
-                ClaudeCallUsage.builder().step("가설 생성").round(1).succeeded(true).usageKnown(true)
+                ClaudeCallUsage.builder().step("원인 분석").succeeded(true).usageKnown(true)
                         .inputTokens(1500).cacheReadInputTokens(30000).cacheCreationInputTokens(4000)
                         .outputTokens(3000).costUsd(0.1234).durationMs(26400).build(),
-                ClaudeCallUsage.builder().step("가설 검증").round(1).succeeded(false).usageKnown(false)
+                ClaudeCallUsage.builder().step("원인 분석").succeeded(false).usageKnown(false)
                         .durationMs(600000).build());
         givenAnalysis(calls);
 
@@ -89,10 +89,8 @@ class DashboardControllerTest {
                 .id(1L)
                 .errorEventId(1L)
                 .status(AnalysisStatus.COMPLETED)
-                .causeConfirmed(true)
                 .rootCause("원인")
                 .solutions(List.of())
-                .hypotheses(List.of())
                 .calls(calls)
                 .usage(ClaudeUsageSummary.of(calls))
                 .build());

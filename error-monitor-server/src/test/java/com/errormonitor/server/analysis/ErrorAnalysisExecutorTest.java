@@ -3,12 +3,8 @@ package com.errormonitor.server.analysis;
 import com.errormonitor.server.analysis.ErrorAnalysisService.AnalysisTarget;
 import com.errormonitor.server.analysis.context.ErrorContextBuilder;
 import com.errormonitor.server.analysis.github.GitRepositoryManager;
-import com.errormonitor.server.analysis.investigation.Hypothesis;
-import com.errormonitor.server.analysis.investigation.HypothesisVerification;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator.InvestigationResult;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator;
-import com.errormonitor.server.analysis.investigation.Verdict;
-import com.errormonitor.server.analysis.investigation.VerificationResult;
 import com.errormonitor.server.analysis.properties.AnalysisProperties;
 import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
 import com.errormonitor.server.analysis.usage.ClaudeUsageRecorder;
@@ -30,8 +26,6 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -64,17 +58,15 @@ class ErrorAnalysisExecutorTest {
         givenClaimedAnalysis();
         when(rootCauseInvestigator.investigate(any(), any(), any())).thenAnswer(invocation -> {
             ClaudeUsageRecorder usage = invocation.getArgument(2);
-            usage.record(call("가설 생성", 30000, 3000, 0.12));
-            usage.record(call("가설 검증", 40000, 2000, 0.08));
-            return new InvestigationResult(true, "원인", "[]", "추천 해결책", List.of(
-                    verification(Verdict.CONFIRMED), verification(Verdict.REFUTED)), List.of());
+            usage.record(call("원인 분석", 30000, 3000, 0.12));
+            return new InvestigationResult("원인", "[]", "추천 해결책");
         });
 
         executor.drainPending();
 
         ArgumentCaptor<String> callUsages = ArgumentCaptor.forClass(String.class);
-        verify(analysisService).complete(eq(1L), eq("원인"), eq("[]"), eq(true), anyString(), callUsages.capture());
-        assertThat(callUsages.getValue()).contains("\"step\":\"가설 생성\"").contains("\"step\":\"가설 검증\"");
+        verify(analysisService).complete(eq(1L), eq("원인"), eq("[]"), callUsages.capture());
+        assertThat(callUsages.getValue()).contains("\"step\":\"원인 분석\"");
 
         ArgumentCaptor<AnalysisNotificationEvent> notification =
                 ArgumentCaptor.forClass(AnalysisNotificationEvent.class);
@@ -82,13 +74,11 @@ class ErrorAnalysisExecutorTest {
         assertThat(notification.getValue().getStatus()).isEqualTo(AnalysisStatus.COMPLETED);
         assertThat(notification.getValue().getEventId()).isEqualTo(11L);
         assertThat(notification.getValue().getProjectId()).isEqualTo("ecommerce");
+        assertThat(notification.getValue().getRootCause()).isEqualTo("원인");
         assertThat(notification.getValue().getRecommendedSolution()).isEqualTo("추천 해결책");
-        assertThat(notification.getValue().getVerdictCounts())
-                .containsEntry(Verdict.CONFIRMED, 1L)
-                .containsEntry(Verdict.REFUTED, 1L);
-        assertThat(notification.getValue().getUsage().getCallCount()).isEqualTo(2);
-        assertThat(notification.getValue().getUsage().getInputTokens()).isEqualTo(70000);
-        assertThat(notification.getValue().getUsage().getOutputTokens()).isEqualTo(5000);
+        assertThat(notification.getValue().getUsage().getCallCount()).isEqualTo(1);
+        assertThat(notification.getValue().getUsage().getInputTokens()).isEqualTo(30000);
+        assertThat(notification.getValue().getUsage().getOutputTokens()).isEqualTo(3000);
     }
 
     // 한도 초과처럼 중간에 실패해도 그 전까지 쓴 토큰은 남겨야 한도 소모를 파악할 수 있다
@@ -97,7 +87,7 @@ class ErrorAnalysisExecutorTest {
         givenClaimedAnalysis();
         when(rootCauseInvestigator.investigate(any(), any(), any())).thenAnswer(invocation -> {
             ClaudeUsageRecorder usage = invocation.getArgument(2);
-            usage.record(call("가설 생성", 30000, 3000, 0.12));
+            usage.record(call("원인 분석", 30000, 3000, 0.12));
             throw new IllegalStateException("요금제 한도 초과");
         });
 
@@ -105,8 +95,8 @@ class ErrorAnalysisExecutorTest {
 
         ArgumentCaptor<String> callUsages = ArgumentCaptor.forClass(String.class);
         verify(analysisService).fail(eq(1L), contains("요금제 한도 초과"), callUsages.capture());
-        assertThat(callUsages.getValue()).contains("\"step\":\"가설 생성\"");
-        verify(analysisService, never()).complete(any(), any(), any(), anyBoolean(), any(), any());
+        assertThat(callUsages.getValue()).contains("\"step\":\"원인 분석\"");
+        verify(analysisService, never()).complete(any(), any(), any(), any());
 
         ArgumentCaptor<AnalysisNotificationEvent> notification =
                 ArgumentCaptor.forClass(AnalysisNotificationEvent.class);
@@ -158,17 +148,11 @@ class ErrorAnalysisExecutorTest {
     private ClaudeCallUsage call(String step, long cacheReadInputTokens, long outputTokens, double costUsd) {
         return ClaudeCallUsage.builder()
                 .step(step)
-                .round(1)
                 .succeeded(true)
                 .usageKnown(true)
                 .cacheReadInputTokens(cacheReadInputTokens)
                 .outputTokens(outputTokens)
                 .costUsd(costUsd)
                 .build();
-    }
-
-    private HypothesisVerification verification(Verdict verdict) {
-        return new HypothesisVerification(1, new Hypothesis("가설", "맞다면", "틀렸다면"),
-                new VerificationResult(verdict, "근거", "이유"));
     }
 }
