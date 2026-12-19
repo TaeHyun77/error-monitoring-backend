@@ -7,7 +7,6 @@ import com.errormonitor.server.analysis.properties.ClaudeCliProperties;
 import com.errormonitor.server.analysis.usage.ClaudeCallUsage;
 import com.errormonitor.server.analysis.usage.ClaudeUsageRecorder;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.MissingNode;
@@ -24,7 +23,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
-// 분석 단계(가설 생성, 가설 검증, 루트 심층 분석, 최종 분석)마다 전용 프롬프트와 출력 스키마로 claude -p를 한 번씩 실행
+// 에러 분석용 시스템 프롬프트와 출력 스키마로 claude -p를 실행하고, 호출마다 사용량을 기록
 @Slf4j
 @Component
 public class ClaudeCliClient {
@@ -35,10 +34,7 @@ public class ClaudeCliClient {
     private final ClaudeCliProperties properties;
     private final CommandRunner commandRunner;
     private final ObjectMapper objectMapper;
-    private final Step generationStep;
-    private final Step verificationStep;
-    private final Step reviewStep;
-    private final Step solutionStep;
+    private final Step analysisStep;
 
     public ClaudeCliClient(
             ClaudeCliProperties properties,
@@ -48,63 +44,16 @@ public class ClaudeCliClient {
         this.properties = properties;
         this.commandRunner = commandRunner;
         this.objectMapper = objectMapper;
-        this.generationStep = loadStep("가설 생성", "hypothesis-generation");
-        this.verificationStep = loadStep("가설 검증", "hypothesis-verification");
-        this.reviewStep = loadStep("루트 심층 분석", "root-cause-review");
-        this.solutionStep = loadStep("최종 분석", "error-analysis");
+        this.analysisStep = loadStep("원인 분석", "error-analysis");
     }
 
-    // 이전 라운드의 판정과 심층 분석 결과를 함께 넘겨, 원인으로 확정되지 않은 가설을 다시 내지 않게 한다
-    public List<Hypothesis> generateHypotheses(Path repoDir, ErrorContext context, int round,
-                                               List<HypothesisVerification> previousRounds,
-                                               List<RootCauseReview> previousReviews,
-                                               ClaudeUsageRecorder usage) {
-        JsonNode output = call(generationStep, round, repoDir,
-                InvestigationPrompts.buildGenerationMessage(context, previousRounds, previousReviews), usage);
-        return objectMapper.convertValue(output.path("hypotheses"), new TypeReference<List<Hypothesis>>() {
-        });
-    }
-
-    public VerificationResult verifyHypothesis(Path repoDir, ErrorContext context, int round, Hypothesis hypothesis,
-                                               ClaudeUsageRecorder usage) {
-        JsonNode output = call(verificationStep, round, repoDir,
-                InvestigationPrompts.buildVerificationMessage(context, hypothesis), usage);
-        return new VerificationResult(
-                Verdict.valueOf(output.path("verdict").asText()),
-                output.path("evidence").asText(),
-                output.path("reasoning").asText()
-        );
-    }
-
-    // roundResults에 확인된 가설이 하나 이상 있을 때만 호출
-    public RootCauseReview reviewRootCause(Path repoDir, ErrorContext context, int round,
-                                           List<HypothesisVerification> roundResults, ClaudeUsageRecorder usage) {
-        List<HypothesisVerification> confirmed = roundResults.stream()
-                .filter(HypothesisVerification::isConfirmed)
-                .toList();
-        JsonNode output = call(reviewStep, round, repoDir,
-                InvestigationPrompts.buildReviewMessage(context, roundResults, confirmed), usage);
-
-        int selected = output.path("selectedHypothesis").asInt();
-        if (selected < 1 || selected > confirmed.size()) {
-            throw new IllegalStateException(
-                    "루트 심층 분석이 없는 가설 번호를 골랐습니다: " + selected + " (확인된 가설 " + confirmed.size() + "개)");
-        }
-        return new RootCauseReview(round, confirmed.get(selected - 1).getHypothesis(),
-                output.path("consistent").asBoolean(),
-                output.path("finding").asText(),
-                output.path("mismatchReason").asText());
-    }
-
-    // 심층 분석이 일치 판정을 낸 원인으로만 해결책을 작성
-    public JsonNode writeSolution(Path repoDir, ErrorContext context, RootCauseReview confirmedCause,
-                                  List<HypothesisVerification> results, ClaudeUsageRecorder usage) {
-        return call(solutionStep, confirmedCause.getRound(), repoDir,
-                InvestigationPrompts.buildSolutionMessage(context, confirmedCause, results), usage);
+    // 저장소를 읽을 수 있는 claude에게 에러 정보를 넘겨 원인과 해결책을 한 번에 받음
+    public JsonNode analyze(Path repoDir, ErrorContext context, ClaudeUsageRecorder usage) {
+        return call(analysisStep, repoDir, InvestigationPrompts.buildAnalysisMessage(context), usage);
     }
 
     // 실패한 호출도 한도를 쓰므로 성공 여부와 관계없이 호출마다 한 번 기록
-    private JsonNode call(Step step, int round, Path repoDir, String userMessage, ClaudeUsageRecorder usage) {
+    private JsonNode call(Step step, Path repoDir, String userMessage, ClaudeUsageRecorder usage) {
         long startedAt = System.nanoTime();
         JsonNode output = null;
         boolean succeeded = false;
@@ -121,7 +70,7 @@ public class ClaudeCliClient {
             succeeded = true;
             return structured;
         } finally {
-            recordUsage(step, round, output, succeeded, Duration.ofNanos(System.nanoTime() - startedAt), usage);
+            recordUsage(step, output, succeeded, Duration.ofNanos(System.nanoTime() - startedAt), usage);
         }
     }
 
@@ -175,12 +124,11 @@ public class ClaudeCliClient {
 
     // 토큰은 모델별 누적값인 modelUsage를 합산 (최상위 usage는 마지막 턴의 값만 담길 수 있음)
     // output이 null이면 결과 JSON을 받지 못한 호출이라 사용량을 알 수 없음
-    private void recordUsage(Step step, int round, JsonNode output, boolean succeeded, Duration elapsed,
+    private void recordUsage(Step step, JsonNode output, boolean succeeded, Duration elapsed,
                              ClaudeUsageRecorder usage) {
         JsonNode modelUsage = output != null ? output.path("modelUsage") : MissingNode.getInstance();
         ClaudeCallUsage call = ClaudeCallUsage.builder()
                 .step(step.getName())
-                .round(round)
                 .model(properties.getModel())
                 .succeeded(succeeded)
                 .usageKnown(modelUsage.isObject() && !modelUsage.isEmpty())
@@ -194,11 +142,11 @@ public class ClaudeCliClient {
                 .build();
         usage.record(call);
 
-        log.info("[Claude] {} {} - analysisId: {}, round: {}, inputTokens: {}, cacheReadTokens: {}, "
+        log.info("[Claude] {} {} - analysisId: {}, inputTokens: {}, cacheReadTokens: {}, "
                         + "cacheCreationTokens: {}, outputTokens: {}, costUsd: {}, durationMs: {}, turns: {}, "
                         + "sessionId: {}, permissionDenials: {}",
                 step.getName(), succeeded ? "완료" : (output != null ? "오류 응답" : "응답 없음"),
-                usage.getAnalysisId(), round,
+                usage.getAnalysisId(),
                 call.getInputTokens(), call.getCacheReadInputTokens(), call.getCacheCreationInputTokens(),
                 call.getOutputTokens(), call.getCostUsd(), call.getDurationMs(), call.getTurns(),
                 output != null ? output.path("session_id").asText() : null,

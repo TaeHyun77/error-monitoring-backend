@@ -1,7 +1,6 @@
 package com.errormonitor.server.notification;
 
 import com.errormonitor.server.analysis.AnalysisStatus;
-import com.errormonitor.server.analysis.investigation.Verdict;
 import com.errormonitor.server.analysis.usage.ClaudeUsageSummary;
 import com.errormonitor.server.error.event.ErrorEvent;
 import org.slf4j.Logger;
@@ -14,12 +13,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 @Service
 public class SlackNotificationService {
@@ -102,7 +98,7 @@ public class SlackNotificationService {
         return toPayload(text);
     }
 
-    // 해결책 본문과 가설 내용은 길어서 대시보드에서 보고, 알림에는 결론과 사용량만 담는다
+    // 해결책 본문은 길어서 대시보드에서 보고, 알림에는 결론과 사용량만 담는다
     String buildAnalysisText(AnalysisNotificationEvent notification) {
         StringBuilder sb = new StringBuilder(analysisTitle(notification)).append("\n\n");
         sb.append("*프로젝트:* ").append(Objects.toString(notification.getProjectId(), "N/A")).append("\n");
@@ -114,13 +110,10 @@ public class SlackNotificationService {
         if (notification.getStatus() == AnalysisStatus.FAILED) {
             sb.append("*실패 사유:* ").append(truncate(notification.getFailureReason(), 300)).append("\n");
         } else {
-            if (notification.isCauseConfirmed()) {
-                sb.append("*원인:* ").append(truncate(notification.getRootCause(), 300)).append("\n");
-                if (notification.getRecommendedSolution() != null) {
-                    sb.append("*추천 해결책:* ").append(notification.getRecommendedSolution()).append("\n");
-                }
+            sb.append("*원인:* ").append(truncate(notification.getRootCause(), 300)).append("\n");
+            if (notification.getRecommendedSolution() != null) {
+                sb.append("*추천 해결책:* ").append(notification.getRecommendedSolution()).append("\n");
             }
-            sb.append("*가설:* ").append(formatVerdicts(notification)).append("\n");
         }
 
         sb.append("*Claude 사용량:* ").append(formatUsage(notification.getUsage())).append("\n");
@@ -132,17 +125,7 @@ public class SlackNotificationService {
         if (notification.getStatus() == AnalysisStatus.FAILED) {
             return "⚠️ *AI 분석 실패*";
         }
-        return notification.isCauseConfirmed() ? "✅ *AI 분석 완료 - 원인 확정*" : "🔍 *AI 분석 완료 - 원인 미확정*";
-    }
-
-    // 예: 6개 (확인됨 2 · 반증됨 3 · 확인 불가 1), 2라운드
-    private String formatVerdicts(AnalysisNotificationEvent notification) {
-        Map<Verdict, Long> counts = notification.getVerdictCounts();
-        long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        String byVerdict = Arrays.stream(Verdict.values())
-                .map(verdict -> verdict.getLabel() + " " + counts.getOrDefault(verdict, 0L))
-                .collect(Collectors.joining(" · "));
-        return total + "개 (" + byVerdict + "), " + notification.getRounds() + "라운드";
+        return "✅ *AI 분석 완료*";
     }
 
     // 구독 토큰으로 실행하므로 비용이 실제 청구액으로 읽히지 않도록 환산값임을 함께 적는다

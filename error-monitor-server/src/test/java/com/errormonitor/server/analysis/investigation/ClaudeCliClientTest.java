@@ -4,6 +4,7 @@ import com.errormonitor.server.analysis.command.CommandRunner;
 import com.errormonitor.server.analysis.context.ErrorContext;
 import com.errormonitor.server.analysis.properties.ClaudeCliProperties;
 import com.errormonitor.server.analysis.usage.ClaudeUsageRecorder;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,7 +12,6 @@ import org.mockito.ArgumentCaptor;
 
 import java.io.IOException;
 import java.nio.file.Paths;
-import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +28,6 @@ class ClaudeCliClientTest {
     private static final ErrorContext CONTEXT = new ErrorContext(null, "Unable to load ...", null, null,
             "gateway-service", "ERROR", "io.netty.resolver.dns.DnsServerAddressStreamProviders",
             null, null, null, null, List.of());
-    private static final Hypothesis HYPOTHESIS = new Hypothesis("DNS 설정 오류", "맞다면", "틀렸다면");
 
     // 보조 모델 사용량이 따로 오는 경우까지 보도록 모델 두 개로 나눈 CLI 결과
     private static final String MODEL_USAGE = "\"total_cost_usd\": 0.1234, \"num_turns\": 6,"
@@ -47,31 +46,23 @@ class ClaudeCliClientTest {
         client = new ClaudeCliClient(new ClaudeCliProperties(), commandRunner, new ObjectMapper());
     }
 
-    // Hypothesis는 기본 생성자로 만든 뒤 필드를 채우므로, CLI 응답의 키가 그대로 필드로 들어가는지 확인한다
     @Test
-    void CLI_응답의_가설_목록을_Hypothesis로_변환한다() {
-        String stdout = "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false,"
-                + " \"structured_output\": {\"hypotheses\": [{\"statement\": \"가설\","
-                + " \"expectedEvidence\": \"확인 근거\", \"refutingEvidence\": \"반증 근거\"}]}}";
+    void 분석_결과의_structured_output을_그대로_반환한다() {
         when(commandRunner.run(anyList(), any(), anyMap(), anyString(), any()))
-                .thenReturn(new CommandRunner.CommandResult(0, stdout, ""));
+                .thenReturn(new CommandRunner.CommandResult(0, analysisResult(), ""));
 
-        List<Hypothesis> hypotheses = client.generateHypotheses(Paths.get("/repo"), CONTEXT, 1,
-                Collections.emptyList(), Collections.emptyList(), usage);
+        JsonNode output = client.analyze(Paths.get("/repo"), CONTEXT, usage);
 
-        assertThat(hypotheses).singleElement().satisfies(hypothesis -> {
-            assertThat(hypothesis.getStatement()).isEqualTo("가설");
-            assertThat(hypothesis.getExpectedEvidence()).isEqualTo("확인 근거");
-            assertThat(hypothesis.getRefutingEvidence()).isEqualTo("반증 근거");
-        });
+        assertThat(output.path("rootCause").asText()).isEqualTo("원인");
+        assertThat(output.path("solutions")).hasSize(1);
     }
 
     @Test
     void 기본_설정은_Sonnet_모델과_effort_high로_실행한다() {
         when(commandRunner.run(anyList(), any(), anyMap(), anyString(), any()))
-                .thenReturn(new CommandRunner.CommandResult(0, verificationResult(), ""));
+                .thenReturn(new CommandRunner.CommandResult(0, analysisResult(), ""));
 
-        client.verifyHypothesis(Paths.get("/repo"), CONTEXT, 1, HYPOTHESIS, usage);
+        client.analyze(Paths.get("/repo"), CONTEXT, usage);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<String>> command = ArgumentCaptor.forClass(List.class);
@@ -84,13 +75,12 @@ class ClaudeCliClientTest {
     @Test
     void 호출마다_모델별_토큰을_합산하고_비용과_함께_기록한다() {
         when(commandRunner.run(anyList(), any(), anyMap(), anyString(), any()))
-                .thenReturn(new CommandRunner.CommandResult(0, verificationResult(), ""));
+                .thenReturn(new CommandRunner.CommandResult(0, analysisResult(), ""));
 
-        client.verifyHypothesis(Paths.get("/repo"), CONTEXT, 2, HYPOTHESIS, usage);
+        client.analyze(Paths.get("/repo"), CONTEXT, usage);
 
         assertThat(usage.getCalls()).singleElement().satisfies(call -> {
-            assertThat(call.getStep()).isEqualTo("가설 검증");
-            assertThat(call.getRound()).isEqualTo(2);
+            assertThat(call.getStep()).isEqualTo("원인 분석");
             assertThat(call.getModel()).isEqualTo("claude-sonnet-5-5");
             assertThat(call.isSucceeded()).isTrue();
             assertThat(call.isUsageKnown()).isTrue();
@@ -112,7 +102,7 @@ class ClaudeCliClientTest {
         when(commandRunner.run(anyList(), any(), anyMap(), anyString(), any()))
                 .thenReturn(new CommandRunner.CommandResult(1, stdout, ""));
 
-        assertThatThrownBy(() -> client.verifyHypothesis(Paths.get("/repo"), CONTEXT, 1, HYPOTHESIS, usage))
+        assertThatThrownBy(() -> client.analyze(Paths.get("/repo"), CONTEXT, usage))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("error_max_turns");
 
@@ -128,11 +118,11 @@ class ClaudeCliClientTest {
         when(commandRunner.run(anyList(), any(), anyMap(), anyString(), any()))
                 .thenThrow(new IllegalStateException("claude 실행 시간 초과 (600초)"));
 
-        assertThatThrownBy(() -> client.verifyHypothesis(Paths.get("/repo"), CONTEXT, 1, HYPOTHESIS, usage))
+        assertThatThrownBy(() -> client.analyze(Paths.get("/repo"), CONTEXT, usage))
                 .hasMessageContaining("시간 초과");
 
         assertThat(usage.getCalls()).singleElement().satisfies(call -> {
-            assertThat(call.getStep()).isEqualTo("가설 검증");
+            assertThat(call.getStep()).isEqualTo("원인 분석");
             assertThat(call.isSucceeded()).isFalse();
             assertThat(call.isUsageKnown()).isFalse();
             assertThat(call.totalInputTokens()).isZero();
@@ -140,9 +130,10 @@ class ClaudeCliClientTest {
         });
     }
 
-    private static String verificationResult() {
+    private static String analysisResult() {
         return "{\"type\": \"result\", \"subtype\": \"success\", \"is_error\": false, \"session_id\": \"s-1\","
-                + " \"structured_output\": {\"verdict\": \"REFUTED\", \"evidence\": \"근거\", \"reasoning\": \"이유\"},"
+                + " \"structured_output\": {\"rootCause\": \"원인\","
+                + " \"solutions\": [{\"title\": \"t\", \"recommended\": true}]},"
                 + " " + MODEL_USAGE + "}";
     }
 }

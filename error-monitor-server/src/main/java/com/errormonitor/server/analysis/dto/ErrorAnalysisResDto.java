@@ -28,8 +28,6 @@ public class ErrorAnalysisResDto {
     private AnalysisStatus status;
     private String rootCause;
     private List<AnalysisSolutionDto> solutions;
-    private Boolean causeConfirmed;
-    private List<AnalysisHypothesisDto> hypotheses;
     // Claude CLI 호출별 사용량과 합계. 사용량을 기록하기 전의 분석은 빈 목록
     private List<ClaudeCallUsage> calls;
     private ClaudeUsageSummary usage;
@@ -49,8 +47,6 @@ public class ErrorAnalysisResDto {
                 .status(analysis.getStatus())
                 .rootCause(analysis.getRootCause())
                 .solutions(solutions)
-                .causeConfirmed(analysis.getCauseConfirmed())
-                .hypotheses(parseHypotheses(analysis))
                 .calls(calls)
                 .usage(ClaudeUsageSummary.of(calls))
                 .errorMessage(analysis.getErrorMessage())
@@ -69,20 +65,6 @@ public class ErrorAnalysisResDto {
             return mapper.readValue(rawCalls, new TypeReference<List<ClaudeCallUsage>>() {});
         } catch (JsonProcessingException e) {
             log.warn("Claude 호출 사용량 파싱 실패. analysisId={}", analysis.getId(), e);
-            return Collections.emptyList();
-        }
-    }
-
-    private static List<AnalysisHypothesisDto> parseHypotheses(ErrorAnalysis analysis) {
-        String rawHypotheses = analysis.getHypotheses();
-        if (rawHypotheses == null || rawHypotheses.isBlank()) {
-            return Collections.emptyList();
-        }
-
-        try {
-            return mapper.readValue(rawHypotheses, new TypeReference<List<AnalysisHypothesisDto>>() {});
-        } catch (Exception e) {
-            log.warn("AI 분석 가설 파싱 실패. analysisId={}", analysis.getId(), e);
             return Collections.emptyList();
         }
     }

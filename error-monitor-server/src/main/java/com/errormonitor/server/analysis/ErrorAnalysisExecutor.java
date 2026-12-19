@@ -3,7 +3,6 @@ package com.errormonitor.server.analysis;
 import com.errormonitor.server.analysis.ErrorAnalysisService.AnalysisTarget;
 import com.errormonitor.server.analysis.context.ErrorContext;
 import com.errormonitor.server.analysis.context.ErrorContextBuilder;
-import com.errormonitor.server.analysis.dto.AnalysisHypothesisDto;
 import com.errormonitor.server.analysis.github.GitRepositoryManager;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator.InvestigationResult;
 import com.errormonitor.server.analysis.investigation.RootCauseInvestigator;
@@ -127,11 +126,8 @@ public class ErrorAnalysisExecutor {
             result = repositoryManager.withCheckout(project.getGithubRepo(), repoDir ->
                     rootCauseInvestigator.investigate(repoDir, context, usage));
 
-            String hypotheses = objectMapper.writeValueAsString(
-                    AnalysisHypothesisDto.fromAll(result.getVerifications(), result.getReviews()));
-
             analysisService.complete(analysisId, result.getRootCause(), result.getSolutions(),
-                    result.isCauseConfirmed(), hypotheses, toJson(usage.getCalls()));
+                    toJson(usage.getCalls()));
 
         } catch (Exception e) {
             log.error("AI 분석 실패 - analysisId: {}, eventId: {}", analysisId, eventId, e);
@@ -140,9 +136,8 @@ public class ErrorAnalysisExecutor {
         }
 
         ClaudeUsageSummary summary = ClaudeUsageSummary.of(usage.getCalls());
-        log.info("AI 분석 완료 - analysisId: {}, eventId: {}, causeConfirmed: {}, hypotheses: {}, "
-                        + "calls: {}, inputTokens: {}, outputTokens: {}, costUsd: {}",
-                analysisId, eventId, result.isCauseConfirmed(), result.getVerifications().size(),
+        log.info("AI 분석 완료 - analysisId: {}, eventId: {}, calls: {}, inputTokens: {}, outputTokens: {}, costUsd: {}",
+                analysisId, eventId,
                 summary.getCallCount(), summary.getInputTokens(), summary.getOutputTokens(), summary.getCostUsd()
         );
 

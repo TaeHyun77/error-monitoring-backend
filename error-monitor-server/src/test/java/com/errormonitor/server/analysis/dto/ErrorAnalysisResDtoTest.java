@@ -19,11 +19,11 @@ class ErrorAnalysisResDtoTest {
     @Test
     void 저장한_호출별_사용량_JSON을_읽어_목록과_합계를_만든다() throws Exception {
         String stored = new ObjectMapper().writeValueAsString(List.of(
-                ClaudeCallUsage.builder().step("가설 생성").round(1).model("claude-sonnet-5-5")
+                ClaudeCallUsage.builder().step("원인 분석").model("claude-sonnet-5-5")
                         .succeeded(true).usageKnown(true).inputTokens(1500).cacheReadInputTokens(30000)
                         .cacheCreationInputTokens(4000).outputTokens(3000).costUsd(0.12).durationMs(26000).turns(8)
                         .build(),
-                ClaudeCallUsage.builder().step("가설 검증").round(1).model("claude-sonnet-5-5")
+                ClaudeCallUsage.builder().step("원인 분석").model("claude-sonnet-5-5")
                         .succeeded(false).usageKnown(false).durationMs(600000).build()));
         ErrorAnalysis analysis = analysisWithCallUsages(stored);
 
@@ -31,7 +31,7 @@ class ErrorAnalysisResDtoTest {
 
         assertThat(dto.getCalls()).hasSize(2);
         assertThat(dto.getCalls().get(0)).satisfies(call -> {
-            assertThat(call.getStep()).isEqualTo("가설 생성");
+            assertThat(call.getStep()).isEqualTo("원인 분석");
             assertThat(call.isSucceeded()).isTrue();
             assertThat(call.totalInputTokens()).isEqualTo(35500);
             assertThat(call.getDurationMs()).isEqualTo(26000);
@@ -41,6 +41,17 @@ class ErrorAnalysisResDtoTest {
         assertThat(dto.getUsage().getUnknownCallCount()).isEqualTo(1);
         assertThat(dto.getUsage().getInputTokens()).isEqualTo(35500);
         assertThat(dto.getUsage().getCostUsd()).isEqualTo(0.12);
+    }
+
+    // 이전 버전은 호출마다 round를 함께 저장했으므로, 모르는 속성이 있어도 기존 행의 사용량을 읽어야 한다
+    @Test
+    void 이전_버전이_저장한_round_속성이_있어도_사용량을_읽는다() {
+        String stored = "[{\"step\":\"가설 검증\",\"round\":2,\"succeeded\":true,\"usageKnown\":true,"
+                + "\"inputTokens\":100,\"outputTokens\":50,\"costUsd\":0.01}]";
+
+        ErrorAnalysisResDto dto = ErrorAnalysisResDto.from(analysisWithCallUsages(stored));
+
+        assertThat(dto.getCalls()).singleElement().satisfies(call -> assertThat(call.getInputTokens()).isEqualTo(100));
     }
 
     @Test

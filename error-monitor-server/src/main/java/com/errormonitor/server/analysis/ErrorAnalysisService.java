@@ -70,10 +70,9 @@ public class ErrorAnalysisService {
     }
 
     @Transactional
-    public void complete(Long analysisId, String rootCause, String solutions, boolean causeConfirmed,
-                         String hypotheses, String callUsages) {
+    public void complete(Long analysisId, String rootCause, String solutions, String callUsages) {
         analysisRepository.findById(analysisId).orElseThrow()
-                .completeAnalysis(rootCause, solutions, causeConfirmed, hypotheses, callUsages);
+                .completeAnalysis(rootCause, solutions, callUsages);
     }
 
     // 실패 기록 중에 다시 예외가 나면 원래 실패 원인이 가려지므로, 분석이 그 사이 지워졌으면 조용히 넘어감
